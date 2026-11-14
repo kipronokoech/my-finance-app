@@ -12,10 +12,13 @@ export function CategoryBars({
   rows,
   limit = 6,
   month,
+  onSelect,
 }: {
   rows: { categoryId: string | undefined; amount: number }[];
   limit?: number;
   month?: MonthKey;
+  /** When set, rows become buttons (drill-down) instead of links to Transactions. */
+  onSelect?: (categoryId: string) => void;
 }) {
   const { category } = useLookups();
   const total = rows.reduce((s, r) => s + r.amount, 0);
@@ -45,11 +48,22 @@ export function CategoryBars({
             </span>
           </>
         );
-        return r.other || !r.categoryId ? (
-          <div className="bar-row" key={label}>
-            {inner}
-          </div>
-        ) : (
+        if (r.other || !r.categoryId) {
+          return (
+            <div className="bar-row" key={label}>
+              {inner}
+            </div>
+          );
+        }
+        if (onSelect) {
+          const id = r.categoryId;
+          return (
+            <button type="button" className="bar-row" key={id} onClick={() => onSelect(id)}>
+              {inner}
+            </button>
+          );
+        }
+        return (
           <a className="bar-row" key={r.categoryId} href={href('/transactions', { category: r.categoryId, month })}>
             {inner}
           </a>

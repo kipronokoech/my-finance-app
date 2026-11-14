@@ -84,7 +84,7 @@ function GoalForm({ initial, onClose }: { initial: Goal | null; onClose: () => v
       </Field>
       <div className="field">
         <span className="field-label">Target amount</span>
-        <AmountInput value={target} onChange={setTarget} currency={state.settings.currency} invalid={submitted && parsed === null} />
+        <AmountInput value={target} onChange={setTarget} currency={state.settings.baseCurrency} invalid={submitted && parsed === null} />
         {submitted && parsed === null && <span className="field-error">Enter an amount greater than zero</span>}
       </div>
       <Field label="Target date (optional)" hint="We will work out how much to save each month.">
@@ -163,7 +163,7 @@ function ContributionForm({ goal, onClose }: { goal: Goal; onClose: () => void }
         ]}
       />
       <div className="field">
-        <AmountInput value={amount} onChange={setAmount} currency={state.settings.currency} autoFocus invalid={submitted && (parsed === null || tooMuch)} />
+        <AmountInput value={amount} onChange={setAmount} currency={state.settings.baseCurrency} autoFocus invalid={submitted && (parsed === null || tooMuch)} />
         {submitted && parsed === null && <span className="field-error">Enter an amount greater than zero</span>}
         {tooMuch && <span className="field-error">Only {fmt(status.saved)} is saved in this goal</span>}
         {mode === 'add' && !status.done && status.remaining > 0 && (

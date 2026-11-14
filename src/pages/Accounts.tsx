@@ -7,7 +7,9 @@ import { currentMonth } from '../lib/dates';
 import { ACCOUNT_TYPES, uid } from '../lib/defaults';
 import { toInputValue } from '../lib/money';
 import { href, navigate, useRoute } from '../lib/router';
-import { useStore } from '../lib/store';
+import { toBase } from '../lib/fx';
+import { useRates, useStore } from '../lib/store';
+import { currencyName } from '../lib/money';
 import type { Account, AccountType } from '../lib/types';
 
 /** Accepts a leading minus, unlike parseAmount (balances can be negative). */
@@ -28,6 +30,11 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
   const [name, setName] = useState(initial?.name ?? '');
   const [type, setType] = useState<AccountType>(initial?.type ?? 'bank');
   const [color, setColor] = useState(initial?.color ?? state.accounts.length % 8);
+  const base = state.settings.baseCurrency;
+  const [currency, setCurrency] = useState(initial?.currency ?? base);
+  const held = [base, ...state.currencies.map((c) => c.code)];
+  // Changing currency would silently reinterpret every recorded amount.
+  const hasHistory = !!initial && state.transactions.some((t) => t.accountId === initial.id || t.toAccountId === initial.id);
   const liability = ACCOUNT_TYPES[type].liability;
   // Debts are entered as a positive "amount owed" and stored as negative balances.
   const shownBalance = isNew ? 0 : balance;
@@ -53,6 +60,7 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
         id: initial?.id ?? uid(),
         name: name.trim(),
         type,
+        currency,
         color,
         openingBalance,
         archived: initial?.archived ?? false,
@@ -116,7 +124,31 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
           </select>
         </Field>
         <Field
-          label={liability ? (isNew ? 'Amount owed now' : 'Amount owed') : isNew ? 'Starting balance' : 'Current balance'}
+          label="Currency"
+          hint={
+            hasHistory ? (
+              'Fixed once the account has transactions.'
+            ) : (
+              <>
+                Missing one?{' '}
+                <a className="card-link" href="#/currencies">
+                  Add a currency
+                </a>
+              </>
+            )
+          }
+        >
+          <select className="select" value={currency} onChange={(e) => setCurrency(e.target.value)} disabled={hasHistory}>
+            {held.map((c) => (
+              <option key={c} value={c}>
+                {c} · {currencyName(c)}
+                {c === base ? ' (base)' : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label={`${liability ? (isNew ? 'Amount owed now' : 'Amount owed') : isNew ? 'Starting balance' : 'Current balance'} (${currency})`}
           error={submitted ? amountError : null}
           hint={isNew ? undefined : 'Changing this corrects the balance without touching transactions.'}
         >
@@ -136,8 +168,10 @@ export default function Accounts() {
   const toast = useToast();
   const [editing, setEditing] = useState<Account | 'new' | null>(params.get('new') ? 'new' : null);
 
+  const rates = useRates();
+  const base = state.settings.baseCurrency;
   const balances = useMemo(() => accountBalances(state), [state]);
-  const nw = netWorth(state.accounts, balances);
+  const nw = netWorth(state.accounts, balances, rates);
   const month = currentMonth();
   const monthTx = useMemo(() => inMonth(state.transactions, month), [state.transactions, month]);
 
@@ -159,7 +193,10 @@ export default function Accounts() {
           <ChipIcon icon={meta.icon} color={a.color} />
           <div className="list-main">
             <span className="list-title">{a.name}</span>
-            <span className="list-meta">{meta.label}</span>
+            <span className="list-meta">
+              {meta.label}
+              {a.currency !== base ? ` · ${a.currency}` : ''}
+            </span>
           </div>
           <button
             type="button"
@@ -177,8 +214,13 @@ export default function Accounts() {
         <div>
           <div className="mini-label">{bal < 0 ? 'Owed' : 'Balance'}</div>
           <div className="tile-value">
-            <Money value={bal} tone={bal < 0 ? 'neg' : 'none'} />
+            <Money value={bal} currency={a.currency} tone={bal < 0 ? 'neg' : 'none'} />
           </div>
+          {a.currency !== base && (
+            <div className="muted" style={{ fontSize: 12.5 }}>
+              ≈ <Money value={toBase(bal, a.currency, rates)} /> at today's rate
+            </div>
+          )}
         </div>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span className="muted" style={{ fontSize: 12.5 }}>

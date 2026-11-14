@@ -56,17 +56,51 @@ const INCOME_CATEGORIES: CategorySeed[] = [
   ['other-income', 'Other income', 'coins', 3],
 ];
 
+/** Sub-categories: [parentId, slug, name, icon]. Ids are `${parentId}:${slug}`, colour follows the parent. */
+const SUB_CATEGORIES: [parent: string, slug: string, name: string, icon: IconName][] = [
+  ['groceries', 'supermarket', 'Supermarket', 'cart'],
+  ['groceries', 'market', 'Market', 'sprout'],
+  ['dining', 'restaurants', 'Restaurants', 'food'],
+  ['dining', 'coffee', 'Coffee & snacks', 'coffee'],
+  ['dining', 'takeaway', 'Takeaway', 'package'],
+  ['transport', 'public', 'Public transport', 'bus'],
+  ['transport', 'rideshare', 'Ride share', 'car'],
+  ['transport', 'parking', 'Parking', 'car'],
+  ['housing', 'rent', 'Rent', 'home'],
+  ['housing', 'repairs', 'Repairs', 'tools'],
+  ['utilities', 'electricity', 'Electricity', 'bolt'],
+  ['utilities', 'water', 'Water', 'water'],
+  ['internet', 'home-internet', 'Home internet', 'wifi'],
+  ['internet', 'airtime', 'Airtime & data', 'phone'],
+  ['shopping', 'clothes', 'Clothes', 'shirt'],
+  ['shopping', 'electronics', 'Electronics', 'laptop'],
+  ['shopping', 'home', 'Home', 'home'],
+  ['health', 'pharmacy', 'Pharmacy', 'pill'],
+  ['health', 'doctor', 'Doctor', 'health'],
+  ['health', 'fitness', 'Fitness', 'gym'],
+  ['subscriptions', 'streaming', 'Streaming', 'tv'],
+  ['subscriptions', 'software', 'Software & cloud', 'laptop'],
+  ['entertainment', 'events', 'Events', 'music'],
+  ['entertainment', 'games', 'Games', 'game'],
+];
+
 export function defaultCategories(): Category[] {
-  return [
+  const parents: Category[] = [
     ...EXPENSE_CATEGORIES.map(([id, name, icon, color]) => ({ id, name, icon, color, kind: 'expense' as const })),
     ...INCOME_CATEGORIES.map(([id, name, icon, color]) => ({ id, name, icon, color, kind: 'income' as const })),
   ];
+  const byId = new Map(parents.map((c) => [c.id, c]));
+  const subs: Category[] = SUB_CATEGORIES.map(([parentId, slug, name, icon]) => {
+    const parent = byId.get(parentId)!;
+    return { id: `${parentId}:${slug}`, name, icon, color: parent.color, kind: parent.kind, parentId };
+  });
+  return [...parents, ...subs];
 }
 
 export function defaultSettings(): Settings {
   return {
     name: '',
-    currency: 'USD',
+    baseCurrency: 'USD',
     theme: 'system',
     hideDecimals: false,
     privacy: false,
@@ -76,11 +110,13 @@ export function defaultSettings(): Settings {
 
 export function emptyState(): AppState {
   return {
-    version: 1,
+    version: 2,
     settings: defaultSettings(),
+    currencies: [],
     accounts: [],
     categories: defaultCategories(),
     transactions: [],
+    templates: [],
     budgets: [],
     goals: [],
     recurring: [],

@@ -6,7 +6,9 @@ import { monthlyEquivalent } from '../lib/calc';
 import { daysBetween, formatDate, formatDue, parseISODate, todayISO } from '../lib/dates';
 import { uid } from '../lib/defaults';
 import { parseAmount, toInputValue } from '../lib/money';
-import { useLookups, useStore } from '../lib/store';
+import { CategoryOptions } from '../components/CategoryPicker';
+import { toBase } from '../lib/fx';
+import { useLookups, useRates, useStore } from '../lib/store';
 import type { Frequency, Recurring as RecurringItem } from '../lib/types';
 
 const FREQ_LABEL: Record<Frequency, string> = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
@@ -106,7 +108,11 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
         ]}
       />
       <div className="field">
-        <AmountInput value={amount} onChange={setAmount} currency={state.settings.currency} invalid={submitted && !!errors.amount} />
+        <AmountInput
+          value={amount}
+          onChange={setAmount}
+          currency={state.accounts.find((a) => a.id === accountId)?.currency ?? state.settings.baseCurrency}
+          invalid={submitted && !!errors.amount} />
         {submitted && errors.amount && <span className="field-error">{errors.amount}</span>}
       </div>
       <div className="fields">
@@ -116,13 +122,7 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
         <Field label="Category">
           <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             <option value="">Uncategorized</option>
-            {state.categories
-              .filter((c) => c.kind === type)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+            <CategoryOptions kind={type} />
           </select>
         </Field>
         <Field label="Account" error={submitted ? errors.account : null}>
@@ -133,6 +133,7 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
+                {a.currency !== state.settings.baseCurrency ? ` (${a.currency})` : ''}
               </option>
             ))}
           </select>
@@ -157,14 +158,17 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
 export default function Recurring() {
   const { state, dispatch } = useStore();
   const { category, account } = useLookups();
+  const rates = useRates();
+  // Monthly figures are in the base currency, each item converted at today's rate.
+  const monthlyBase = (r: RecurringItem) => toBase(monthlyEquivalent(r), account.get(r.accountId)?.currency ?? state.settings.baseCurrency, rates);
   const toast = useToast();
   const [editing, setEditing] = useState<RecurringItem | 'new' | null>(null);
   const today = todayISO();
 
   const items = [...state.recurring].sort((a, b) => Number(b.active) - Number(a.active) || a.nextDate.localeCompare(b.nextDate));
   const active = items.filter((r) => r.active);
-  const monthlyOut = active.filter((r) => r.type === 'expense').reduce((s, r) => s + monthlyEquivalent(r), 0);
-  const monthlyIn = active.filter((r) => r.type === 'income').reduce((s, r) => s + monthlyEquivalent(r), 0);
+  const monthlyOut = active.filter((r) => r.type === 'expense').reduce((s, r) => s + monthlyBase(r), 0);
+  const monthlyIn = active.filter((r) => r.type === 'income').reduce((s, r) => s + monthlyBase(r), 0);
   const overdue = active.filter((r) => r.nextDate < today).length;
 
   const post = (r: RecurringItem) => {
@@ -254,7 +258,12 @@ export default function Recurring() {
                       </span>
                       <span className="list-end">
                         <span className="amount">
-                          <Money value={r.type === 'income' ? r.amount : -r.amount} sign={r.type === 'income' ? 'always' : 'auto'} tone={r.type === 'income' ? 'pos' : 'none'} />
+                          <Money
+                            value={r.type === 'income' ? r.amount : -r.amount}
+                            currency={account.get(r.accountId)?.currency}
+                            sign={r.type === 'income' ? 'always' : 'auto'}
+                            tone={r.type === 'income' ? 'pos' : 'none'}
+                          />
                         </span>
                         <span className="list-meta">
                           {r.active ? (

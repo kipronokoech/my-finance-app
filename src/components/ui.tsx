@@ -177,7 +177,7 @@ export function Segmented<T extends string>({
   label,
 }: {
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean; title?: string }[];
   onChange: (v: T) => void;
   block?: boolean;
   label: string;
@@ -185,7 +185,14 @@ export function Segmented<T extends string>({
   return (
     <div className={`segmented ${block ? 'block' : ''}`} role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          disabled={o.disabled}
+          title={o.title}
+          onClick={() => onChange(o.value)}
+        >
           {o.label}
         </button>
       ))}

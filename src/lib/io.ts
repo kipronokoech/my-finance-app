@@ -1,5 +1,6 @@
 import { sortTransactions } from './calc';
 import { todayISO } from './dates';
+import { buildRates, toLedger } from './fx';
 import type { AppState, Transaction } from './types';
 
 /** Trigger a browser download of in-memory content. */
@@ -28,19 +29,30 @@ const csvCell = (s: string) => {
 };
 
 export function exportCsv(state: AppState, txs: Transaction[], filename = `transactions-${todayISO()}.csv`) {
-  const cat = new Map(state.categories.map((c) => [c.id, c.name]));
-  const acc = new Map(state.accounts.map((a) => [a.id, a.name]));
-  const header = ['Date', 'Type', 'Amount', 'Currency', 'Account', 'To account', 'Category', 'Note'];
-  const rows = sortTransactions(txs).map((t) => [
-    t.date,
-    t.type,
-    ((t.type === 'expense' ? -t.amount : t.amount) / 100).toFixed(2),
-    state.settings.currency,
-    acc.get(t.accountId) ?? '',
-    t.toAccountId ? acc.get(t.toAccountId) ?? '' : '',
-    t.categoryId ? cat.get(t.categoryId) ?? '' : t.type === 'transfer' ? '' : 'Uncategorized',
-    t.note,
-  ]);
+  const base = state.settings.baseCurrency;
+  const ledger = new Map(toLedger(state, buildRates(state)).map((t) => [t.id, t]));
+  const cat = new Map(state.categories.map((c) => [c.id, c]));
+  const acc = new Map(state.accounts.map((a) => [a.id, a]));
+  const header = ['Date', 'Type', 'Amount', 'Currency', `Amount (${base})`, 'Account', 'To account', 'Received', 'Category', 'Sub-category', 'Note'];
+  const money = (minor: number) => (minor / 100).toFixed(2);
+  const rows = sortTransactions(txs).map((t) => {
+    const c = t.categoryId ? cat.get(t.categoryId) : undefined;
+    const parent = c?.parentId ? cat.get(c.parentId) : c;
+    const sign = t.type === 'expense' ? -1 : 1;
+    return [
+      t.date,
+      t.type,
+      money(sign * t.amount),
+      acc.get(t.accountId)?.currency ?? base,
+      money(sign * (ledger.get(t.id)?.base ?? t.amount)),
+      acc.get(t.accountId)?.name ?? '',
+      t.toAccountId ? (acc.get(t.toAccountId)?.name ?? '') : '',
+      t.toAmount !== undefined ? money(t.toAmount) : '',
+      parent?.name ?? (t.type === 'transfer' ? '' : 'Uncategorized'),
+      c?.parentId ? c.name : '',
+      t.note,
+    ];
+  });
   const csv = [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
   downloadFile(filename, '\uFEFF' + csv, 'text/csv;charset=utf-8');
 }

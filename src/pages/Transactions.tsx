@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Download, Plus, Receipt, Search, X } from 'lucide-react';
+import { CategoryOptions } from '../components/CategoryPicker';
 import { GroupedTransactions } from '../components/TransactionList';
 import { useTxEditor } from '../components/TxEditor';
 import { Empty, Money, MonthSwitcher, PageHeader, Segmented } from '../components/ui';
@@ -7,14 +8,15 @@ import { sortTransactions, totals } from '../lib/calc';
 import { currentMonth } from '../lib/dates';
 import { exportCsv } from '../lib/io';
 import { useRoute } from '../lib/router';
-import { useLookups, useStore } from '../lib/store';
+import { useLedger, useLookups, useStore } from '../lib/store';
 import type { TxType } from '../lib/types';
 
 const PAGE_SIZE = 150;
 
 export default function Transactions() {
   const { state } = useStore();
-  const { category, account } = useLookups();
+  const { category, account, rollup } = useLookups();
+  const ledger = useLedger();
   const { params } = useRoute();
   const openTx = useTxEditor();
 
@@ -33,11 +35,12 @@ export default function Transactions() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sortTransactions(
-      state.transactions.filter((t) => {
+      ledger.filter((t) => {
         if (scope === 'month' && !t.date.startsWith(month)) return false;
         if (type && t.type !== type) return false;
         if (accountId && t.accountId !== accountId && t.toAccountId !== accountId) return false;
-        if (categoryId && t.categoryId !== categoryId) return false;
+        // A top-level category also matches its sub-categories.
+        if (categoryId && t.categoryId !== categoryId && rollup(t.categoryId) !== categoryId) return false;
         if (q) {
           const hay = [t.note, t.categoryId && category.get(t.categoryId)?.name, account.get(t.accountId)?.name, (t.amount / 100).toFixed(2)]
             .filter(Boolean)
@@ -48,7 +51,7 @@ export default function Transactions() {
         return true;
       }),
     );
-  }, [state.transactions, scope, month, type, accountId, categoryId, query, category, account]);
+  }, [ledger, scope, month, type, accountId, categoryId, query, category, account, rollup]);
 
   const sum = totals(filtered);
   const hasFilters = !!(query || type || accountId || categoryId);
@@ -59,7 +62,6 @@ export default function Transactions() {
     setCategoryId('');
   };
 
-  const categoriesForType = state.categories.filter((c) => !type || type === 'transfer' || c.kind === type);
 
   return (
     <>
@@ -120,11 +122,7 @@ export default function Transactions() {
         </select>
         <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Category">
           <option value="">All categories</option>
-          {categoriesForType.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
+          <CategoryOptions kind={type === 'expense' || type === 'income' ? type : undefined} />
         </select>
         {hasFilters && (
           <button type="button" className="btn ghost" onClick={clearFilters}>

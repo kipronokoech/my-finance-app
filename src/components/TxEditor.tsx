@@ -1,12 +1,15 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Trash2 } from 'lucide-react';
 import { sortTransactions } from '../lib/calc';
+import { uid } from '../lib/defaults';
+import { convert, formatRate } from '../lib/fx';
 import { parseAmount, toInputValue } from '../lib/money';
 import { navigate } from '../lib/router';
-import { newTransaction, useStore } from '../lib/store';
-import type { Transaction, TxType } from '../lib/types';
+import { newTransaction, useLookups, useMoney, useRates, useStore } from '../lib/store';
+import type { Template, Transaction, TxType } from '../lib/types';
+import { CategoryPicker, useCategoryLabel } from './CategoryPicker';
 import { useToast } from './feedback';
-import { AmountInput, ChipIcon, Field, Modal, Segmented } from './ui';
+import { AmountInput, Field, Modal, Segmented } from './ui';
 
 /* -------------------------------------------------------------------------- */
 /* Context: open the transaction editor from anywhere (FAB, shortcut, lists)   */
@@ -15,6 +18,18 @@ import { AmountInput, ChipIcon, Field, Modal, Segmented } from './ui';
 type OpenTx = (tx?: Partial<Transaction>) => void;
 const EditorContext = createContext<OpenTx>(() => {});
 export const useTxEditor = () => useContext(EditorContext);
+
+/** Fields a template pre-fills in a new transaction. */
+export function draftFromTemplate(t: Template): Partial<Transaction> {
+  return {
+    type: t.type,
+    amount: t.amount ?? 0,
+    accountId: t.accountId,
+    toAccountId: t.toAccountId,
+    categoryId: t.categoryId,
+    note: t.note,
+  };
+}
 
 export function TxEditorProvider({ children }: { children: ReactNode }) {
   const { state } = useStore();
@@ -80,7 +95,12 @@ function TransactionForm({
   onSaveAndNew: (saved: Transaction) => void;
 }) {
   const { state, dispatch } = useStore();
+  const { account } = useLookups();
+  const rates = useRates();
+  const fmt = useMoney();
   const toast = useToast();
+  const categoryLabel = useCategoryLabel();
+  const base = state.settings.baseCurrency;
   const isNew = !state.transactions.some((t) => t.id === initial.id);
 
   const [type, setType] = useState<TxType>(initial.type);
@@ -88,12 +108,18 @@ function TransactionForm({
   const [categoryId, setCategoryId] = useState(initial.categoryId);
   const [accountId, setAccountId] = useState(initial.accountId);
   const [toAccountId, setToAccountId] = useState(initial.toAccountId ?? '');
+  // Received amount for cross-currency transfers; follows today's rate until edited.
+  const [received, setReceived] = useState(toInputValue(initial.toAmount ?? 0));
+  const [receivedTouched, setReceivedTouched] = useState(initial.toAmount !== undefined);
   const [date, setDate] = useState(initial.date);
   const [note, setNote] = useState(initial.note);
+  const [asTemplate, setAsTemplate] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const accounts = state.accounts.filter((a) => !a.archived || a.id === initial.accountId || a.id === initial.toAccountId);
-  const categories = state.categories.filter((c) => c.kind === type);
+  const fromCurrency = account.get(accountId)?.currency ?? base;
+  const toCurrency = account.get(toAccountId)?.currency ?? base;
+  const isExchange = type === 'transfer' && !!toAccountId && fromCurrency !== toCurrency;
 
   // Remember what each note was categorised as, so typing a familiar note
   // ("Supermarket") can pre-select its usual category.
@@ -112,8 +138,18 @@ function TransactionForm({
   );
 
   const parsed = parseAmount(amount);
+  const autoReceived = parsed !== null && isExchange ? convert(parsed, fromCurrency, toCurrency, rates) : 0;
+  const receivedValue = receivedTouched ? received : toInputValue(autoReceived);
+  const parsedReceived = isExchange ? parseAmount(receivedValue) : null;
+
+  // Keep the rate a transaction was first recorded at, unless it moves to an
+  // account in another currency.
+  const keepRate = !isNew && initial.accountId === accountId && initial.rate !== undefined;
+  const rate = fromCurrency === base ? undefined : keepRate ? initial.rate : rates.get(fromCurrency);
+
   const errors = {
     amount: parsed === null ? 'Enter an amount greater than zero' : null,
+    received: isExchange && parsedReceived === null ? 'Enter the amount that arrived' : null,
     account: !accountId ? 'Choose an account' : null,
     category: type !== 'transfer' && !categoryId ? 'Pick a category' : null,
     toAccount:
@@ -139,6 +175,16 @@ function TransactionForm({
     if (known && !categoryId && known.type === type && known.categoryId) setCategoryId(known.categoryId);
   };
 
+  const applyTemplate = (t: Template) => {
+    setType(t.type);
+    if (t.amount) setAmount(toInputValue(t.amount));
+    setAccountId(t.accountId);
+    setToAccountId(t.toAccountId ?? '');
+    setCategoryId(t.type === 'transfer' ? undefined : t.categoryId);
+    setNote(t.note);
+    setReceivedTouched(false);
+  };
+
   const build = (): Transaction => ({
     ...initial,
     type,
@@ -146,6 +192,8 @@ function TransactionForm({
     date,
     accountId,
     toAccountId: type === 'transfer' ? toAccountId : undefined,
+    toAmount: isExchange ? parsedReceived! : undefined,
+    rate,
     categoryId: type === 'transfer' ? undefined : categoryId,
     note: note.trim(),
   });
@@ -155,7 +203,22 @@ function TransactionForm({
     if (!valid) return;
     const tx = build();
     dispatch({ type: 'tx/upsert', tx });
-    toast(isNew ? 'Transaction added' : 'Transaction updated');
+    if (asTemplate) {
+      dispatch({
+        type: 'template/upsert',
+        template: {
+          id: uid(),
+          name: tx.note || (tx.type === 'transfer' ? `Transfer to ${account.get(tx.toAccountId ?? '')?.name ?? ''}` : categoryLabel(tx.categoryId)),
+          type: tx.type,
+          amount: tx.amount,
+          accountId: tx.accountId,
+          toAccountId: tx.toAccountId,
+          categoryId: tx.categoryId,
+          note: tx.note,
+        },
+      });
+    }
+    toast(isNew ? (asTemplate ? 'Transaction added and saved as a template' : 'Transaction added') : 'Transaction updated');
     if (andNew) onSaveAndNew(tx);
     else onClose();
   };
@@ -184,6 +247,28 @@ function TransactionForm({
     );
   }
 
+  const accountSelect = (value: string, onChange: (v: string) => void) => (
+    <select className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="" disabled>
+        Choose...
+      </option>
+      {accounts.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.name}
+          {a.currency !== base ? ` (${a.currency})` : ''}
+        </option>
+      ))}
+    </select>
+  );
+
+  // The rate actually achieved by an exchange, shown the "big number" way round.
+  const achieved =
+    isExchange && parsed && parsedReceived
+      ? parsedReceived / parsed >= 1
+        ? formatRate(fromCurrency, toCurrency, parsedReceived / parsed)
+        : formatRate(toCurrency, fromCurrency, parsed / parsedReceived)
+      : null;
+
   return (
     <Modal
       title={isNew ? 'New transaction' : 'Edit transaction'}
@@ -207,67 +292,91 @@ function TransactionForm({
         </>
       }
     >
+      {isNew && state.templates.length > 0 && (
+        <div className="template-strip" role="group" aria-label="Fill from a template">
+          <span className="field-label">Templates</span>
+          {state.templates.map((t) => (
+            <button type="button" key={t.id} className="sub-chip" onClick={() => applyTemplate(t)}>
+              {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <Segmented label="Transaction type" block value={type} options={TYPE_OPTIONS} onChange={changeType} />
 
       <div className="field">
-        <AmountInput value={amount} onChange={setAmount} currency={state.settings.currency} autoFocus invalid={!!show(errors.amount)} />
-        {show(errors.amount) && <span className="field-error">{errors.amount}</span>}
+        <AmountInput value={amount} onChange={setAmount} currency={fromCurrency} autoFocus invalid={!!show(errors.amount)} />
+        {show(errors.amount) ? (
+          <span className="field-error">{errors.amount}</span>
+        ) : fromCurrency !== base && type !== 'transfer' && parsed && rate ? (
+          <span className="field-hint">
+            <span className="money">≈ {fmt(Math.round(parsed * rate))}</span> · {formatRate(fromCurrency, base, rate)}
+            {keepRate ? ' (rate when first recorded)' : ''}
+          </span>
+        ) : null}
       </div>
 
       {type !== 'transfer' && (
         <div className="field">
           <span className="field-label">Category</span>
-          <div className="picker" role="group" aria-label="Category">
-            {categories.map((c) => (
-              <button
-                type="button"
-                key={c.id}
-                className="picker-item"
-                aria-pressed={categoryId === c.id}
-                onClick={() => setCategoryId(c.id)}
-              >
-                <ChipIcon icon={c.icon} color={c.color} size="sm" />
-                <span className="truncate" style={{ maxWidth: '100%' }}>
-                  {c.name}
-                </span>
-              </button>
-            ))}
-          </div>
+          <CategoryPicker kind={type} value={categoryId} onChange={setCategoryId} />
           {show(errors.category) && <span className="field-error">{errors.category}</span>}
         </div>
       )}
 
       <div className="fields">
         <Field label={type === 'transfer' ? 'From account' : 'Account'} error={show(errors.account)}>
-          <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="" disabled>
-              Choose...
-            </option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+          {accountSelect(accountId, setAccountId)}
         </Field>
         {type === 'transfer' ? (
           <Field label="To account" error={show(errors.toAccount)}>
-            <select className="select" value={toAccountId} onChange={(e) => setToAccountId(e.target.value)}>
-              <option value="" disabled>
-                Choose...
-              </option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
+            {accountSelect(toAccountId, (v) => {
+              setToAccountId(v);
+              setReceivedTouched(false);
+            })}
           </Field>
         ) : (
           <Field label="Date" error={show(errors.date)}>
             <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} required />
           </Field>
         )}
+
+        {isExchange && (
+          <div className="field full exchange-box">
+            <span className="field-label row" style={{ gap: 6 }}>
+              <ArrowRightLeft size={14} /> Amount received in {account.get(toAccountId)?.name}
+            </span>
+            <AmountInput
+              value={receivedValue}
+              onChange={(v) => {
+                setReceived(v);
+                setReceivedTouched(true);
+              }}
+              currency={toCurrency}
+              invalid={!!show(errors.received)}
+            />
+            {show(errors.received) ? (
+              <span className="field-error">{errors.received}</span>
+            ) : (
+              <span className="field-hint">
+                {receivedTouched ? 'Rate achieved: ' : "Filled in at today's rate; change it to what actually arrived. "}
+                {receivedTouched && achieved}
+                {receivedTouched && receivedValue !== toInputValue(autoReceived) && autoReceived > 0 && (
+                  <button
+                    type="button"
+                    className="card-link"
+                    style={{ border: 0, background: 'none', padding: 0, marginLeft: 6 }}
+                    onClick={() => setReceivedTouched(false)}
+                  >
+                    Use today's rate
+                  </button>
+                )}
+              </span>
+            )}
+          </div>
+        )}
+
         {type === 'transfer' && (
           <Field label="Date" error={show(errors.date)} full>
             <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -288,6 +397,12 @@ function TransactionForm({
             ))}
           </datalist>
         </Field>
+        {isNew && (
+          <label className="check full">
+            <input type="checkbox" checked={asTemplate} onChange={(e) => setAsTemplate(e.target.checked)} />
+            Also save as a template for next time
+          </label>
+        )}
       </div>
     </Modal>
   );

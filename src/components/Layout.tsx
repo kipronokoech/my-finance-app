@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import {
-  ArrowLeftRight, CalendarClock, ChartColumn, Eye, EyeOff, Gauge, LayoutDashboard, Menu, Moon, Plus,
-  Settings as SettingsIcon, Sun, Target, Wallet, type LucideIcon,
+  ArrowLeftRight, CalendarClock, ChartColumn, Coins, Eye, EyeOff, Gauge, LayoutDashboard, Menu, Moon, Plus,
+  Settings as SettingsIcon, Sun, Target, Wallet, Zap, type LucideIcon,
 } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useResolvedTheme } from '../lib/theme';
@@ -23,6 +23,8 @@ export const NAV: NavItem[] = [
   { path: '/goals', label: 'Goals', icon: Target },
   { path: '/recurring', label: 'Bills & recurring', icon: CalendarClock },
   { path: '/insights', label: 'Insights', icon: ChartColumn },
+  { path: '/templates', label: 'Templates', icon: Zap },
+  { path: '/currencies', label: 'Currencies', icon: Coins },
   { path: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 

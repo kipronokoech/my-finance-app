@@ -7,12 +7,14 @@ import { StoreProvider, useStore } from './lib/store';
 import { useResolvedTheme } from './lib/theme';
 import Accounts from './pages/Accounts';
 import Budgets from './pages/Budgets';
+import Currencies from './pages/Currencies';
 import Dashboard from './pages/Dashboard';
 import Goals from './pages/Goals';
 import Insights from './pages/Insights';
 import Onboarding from './pages/Onboarding';
 import Recurring from './pages/Recurring';
 import Settings from './pages/Settings';
+import Templates from './pages/Templates';
 import Transactions from './pages/Transactions';
 
 const PAGES: Record<string, ComponentType> = {
@@ -23,6 +25,8 @@ const PAGES: Record<string, ComponentType> = {
   '/goals': Goals,
   '/recurring': Recurring,
   '/insights': Insights,
+  '/templates': Templates,
+  '/currencies': Currencies,
   '/settings': Settings,
 };
 
@@ -34,6 +38,8 @@ const TITLES: Record<string, string> = {
   '/goals': 'Goals',
   '/recurring': 'Bills & recurring',
   '/insights': 'Insights',
+  '/templates': 'Templates',
+  '/currencies': 'Currencies',
   '/settings': 'Settings',
 };
 

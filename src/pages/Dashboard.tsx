@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
-import { ArrowRight, Check, CircleAlert, Gauge, Plus, Receipt, Target, TriangleAlert, Wallet } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, Gauge, Plus, Receipt, Target, TriangleAlert, Wallet, Zap } from 'lucide-react';
 import { ColumnChart, Legend, TrendChart } from '../components/charts';
 import { CategoryBars } from '../components/CategoryBars';
 import { useToast } from '../components/feedback';
+import { HealthGauges } from '../components/HealthGauges';
+import { TemplateButton } from '../components/QuickAdd';
 import { TransactionRow } from '../components/TransactionList';
 import { useTxEditor } from '../components/TxEditor';
 import { ChipIcon, Delta, Empty, Meter, Money } from '../components/ui';
@@ -13,7 +15,7 @@ import {
 import { addMonths, currentMonth, formatDue, formatMonth, formatMonthShort, lastMonths, todayISO } from '../lib/dates';
 import { ACCOUNT_TYPES } from '../lib/defaults';
 import { href } from '../lib/router';
-import { useLookups, useStore } from '../lib/store';
+import { useLedger, useLookups, useRates, useStore } from '../lib/store';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -26,7 +28,9 @@ const NET_WORTH = { key: 'value', label: 'Net worth', color: 'var(--c-0)' };
 
 export default function Dashboard() {
   const { state, dispatch } = useStore();
-  const { category, account } = useLookups();
+  const { category, account, rollup } = useLookups();
+  const ledger = useLedger();
+  const rates = useRates();
   const openTx = useTxEditor();
   const toast = useToast();
   const today = todayISO();
@@ -35,24 +39,24 @@ export default function Dashboard() {
 
   const data = useMemo(() => {
     const balances = accountBalances(state);
-    const nw = netWorth(state.accounts, balances);
-    const nwSeries = netWorthSeries(state, lastMonths(month, 12));
-    const thisMonth = totals(inMonth(state.transactions, month));
+    const nw = netWorth(state.accounts, balances, rates);
+    const nwSeries = netWorthSeries(state, rates, lastMonths(month, 12));
+    const thisMonth = totals(inMonth(ledger, month));
     // Compare like with like: this month so far vs the same days of last month.
     const prevMonth = addMonths(month, -1);
     const prevSameDay = `${prevMonth}-${String(dayOfMonth).padStart(2, '0')}`;
-    const lastMonthToDate = totals(inMonth(state.transactions, prevMonth).filter((t) => t.date <= prevSameDay));
-    const flows = monthlyFlows(state.transactions, lastMonths(month, 6)).map((f) => ({
+    const lastMonthToDate = totals(inMonth(ledger, prevMonth).filter((t) => t.date <= prevSameDay));
+    const flows = monthlyFlows(ledger, lastMonths(month, 6)).map((f) => ({
       ...f,
       label: formatMonthShort(f.month),
     }));
-    const budgets = budgetRows(state, month, today);
+    const budgets = budgetRows(state.budgets, ledger, rollup, month, today);
     const safe = safeToSpend(budgets, month, today);
-    const spending = byCategory(inMonth(state.transactions, month));
-    const recent = sortTransactions(state.transactions).slice(0, 7);
+    const spending = byCategory(inMonth(ledger, month), 'expense', rollup);
+    const recent = sortTransactions(ledger).slice(0, 7);
     const bills = upcoming(state.recurring, 14, today);
     return { balances, nw, nwSeries, thisMonth, lastMonthToDate, flows, budgets, safe, spending, recent, bills };
-  }, [state, month, today, dayOfMonth]);
+  }, [state, ledger, rates, rollup, month, today, dayOfMonth]);
 
   const { nw, thisMonth, lastMonthToDate } = data;
   const rate = savingsRate(thisMonth);
@@ -79,6 +83,10 @@ export default function Dashboard() {
           <p className="page-subtitle">Here is where you stand for {formatMonth(month)}.</p>
         </div>
       </header>
+
+      <section className="card" style={{ marginBottom: 16 }} aria-label="Financial health">
+        <HealthGauges />
+      </section>
 
       <div className="grid">
         {/* Net worth: the one hero figure on this page */}
@@ -290,7 +298,12 @@ export default function Dashboard() {
                     </span>
                     <span className="list-end">
                       <span className="amount">
-                        <Money value={item.type === 'income' ? item.amount : -item.amount} tone={item.type === 'income' ? 'pos' : 'none'} sign={item.type === 'income' ? 'always' : 'auto'} />
+                        <Money
+                          value={item.type === 'income' ? item.amount : -item.amount}
+                          currency={account.get(item.accountId)?.currency}
+                          tone={item.type === 'income' ? 'pos' : 'none'}
+                          sign={item.type === 'income' ? 'always' : 'auto'}
+                        />
                       </span>
                     </span>
                     {daysAway <= 3 && (
@@ -339,8 +352,27 @@ export default function Dashboard() {
           )}
         </section>
 
-        {/* Goals + accounts */}
+        {/* Quick add, goals, accounts */}
         <section className="span-4 stack">
+          <div className="card">
+            <div className="card-header">
+              <h2 className="card-title">Quick add</h2>
+              <a href="#/templates" className="card-link">
+                Templates <ArrowRight size={14} />
+              </a>
+            </div>
+            {state.templates.length === 0 ? (
+              <Empty icon={Zap} title="No templates yet" action={<a className="btn sm" href="#/templates">Create a template</a>}>
+                Save things you record often, like coffee or bus fare, and add them in one tap.
+              </Empty>
+            ) : (
+              <div className="quick-grid">
+                {state.templates.slice(0, 6).map((t) => (
+                  <TemplateButton key={t.id} template={t} />
+                ))}
+              </div>
+            )}
+          </div>
           <div className="card">
             <div className="card-header">
               <h2 className="card-title">Savings goals</h2>
@@ -388,7 +420,7 @@ export default function Dashboard() {
                       <span className="list-title">{account.get(a.id)?.name}</span>
                     </span>
                     <span className="amount">
-                      <Money value={data.balances.get(a.id) ?? 0} tone={(data.balances.get(a.id) ?? 0) < 0 ? 'neg' : 'none'} />
+                      <Money value={data.balances.get(a.id) ?? 0} currency={a.currency} tone={(data.balances.get(a.id) ?? 0) < 0 ? 'neg' : 'none'} />
                     </span>
                   </a>
                 ))}

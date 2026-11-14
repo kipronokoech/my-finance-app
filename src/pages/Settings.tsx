@@ -1,46 +1,73 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Download, FileSpreadsheet, Plus, Sparkles, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { CornerDownRight, Download, FileSpreadsheet, Plus, Sparkles, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { useConfirm, useToast } from '../components/feedback';
 import { ChipIcon, ColorPicker, Field, Modal, PageHeader, Segmented, Switch } from '../components/ui';
 import { emptyState, uid } from '../lib/defaults';
 import { ICON_NAMES, iconFor, type IconName } from '../lib/icons';
 import { exportBackup, exportCsv } from '../lib/io';
-import { allCurrencies, currencyName } from '../lib/money';
+import { currencyName } from '../lib/money';
 import { navigate } from '../lib/router';
 import { buildDemoState } from '../lib/seed';
 import { normaliseState, STORAGE_KEY, useStore } from '../lib/store';
 import type { Category, CategoryKind, ThemePref } from '../lib/types';
 
-function CategoryForm({ initial, kind, onClose }: { initial: Category | null; kind: CategoryKind; onClose: () => void }) {
+function CategoryForm({
+  initial,
+  kind,
+  parentId: presetParent,
+  onClose,
+}: {
+  initial: Category | null;
+  kind: CategoryKind;
+  parentId?: string;
+  onClose: () => void;
+}) {
   const { state, dispatch } = useStore();
   const toast = useToast();
   const confirm = useConfirm();
+  const presetParentCat = state.categories.find((c) => c.id === presetParent);
   const [name, setName] = useState(initial?.name ?? '');
-  const [icon, setIcon] = useState<IconName>(initial?.icon ?? 'other');
-  const [color, setColor] = useState(initial?.color ?? 0);
+  const [parentId, setParentId] = useState(initial?.parentId ?? presetParent ?? '');
+  const [icon, setIcon] = useState<IconName>(initial?.icon ?? presetParentCat?.icon ?? 'other');
+  const [color, setColor] = useState(initial?.color ?? presetParentCat?.color ?? 0);
   const [submitted, setSubmitted] = useState(false);
 
+  // One level only: a category with sub-categories cannot itself become one.
+  const hasChildren = !!initial && state.categories.some((c) => c.parentId === initial.id);
+  const parents = state.categories.filter((c) => c.kind === kind && !c.parentId && c.id !== initial?.id);
+
+  // Names must be unique among siblings ("Other" can exist under several parents).
   const duplicate = state.categories.some(
-    (c) => c.kind === kind && c.id !== initial?.id && c.name.toLowerCase() === name.trim().toLowerCase(),
+    (c) =>
+      c.kind === kind &&
+      c.id !== initial?.id &&
+      (c.parentId ?? '') === parentId &&
+      c.name.toLowerCase() === name.trim().toLowerCase(),
   );
   const error = !name.trim() ? 'Give it a name' : duplicate ? 'A category with this name already exists' : null;
 
   const save = () => {
     setSubmitted(true);
     if (error) return;
-    dispatch({ type: 'category/upsert', category: { id: initial?.id ?? uid(), name: name.trim(), kind, icon, color } });
+    dispatch({
+      type: 'category/upsert',
+      category: { id: initial?.id ?? uid(), name: name.trim(), kind, icon, color, parentId: parentId || undefined },
+    });
     toast(initial ? 'Category saved' : 'Category added');
     onClose();
   };
 
   const remove = async () => {
     if (!initial) return;
-    const used = state.transactions.filter((t) => t.categoryId === initial.id).length;
+    const subs = state.categories.filter((c) => c.parentId === initial.id);
+    const ids = new Set([initial.id, ...subs.map((c) => c.id)]);
+    const used = state.transactions.filter((t) => t.categoryId && ids.has(t.categoryId)).length;
+    const parent = initial.parentId ? state.categories.find((c) => c.id === initial.parentId) : undefined;
     const ok = await confirm({
       title: `Delete "${initial.name}"?`,
-      message: used
-        ? `${used} transactions will become Uncategorized, and any budget for it is removed.`
-        : 'Any budget for this category is removed.',
+      message: parent
+        ? `${used} transactions move to "${parent.name}".`
+        : `${subs.length ? `Its ${subs.length} sub-categories are deleted too. ` : ''}${used} transactions become Uncategorized, and any budget for it is removed.`,
       confirmLabel: 'Delete category',
       danger: true,
     });
@@ -52,7 +79,7 @@ function CategoryForm({ initial, kind, onClose }: { initial: Category | null; ki
 
   return (
     <Modal
-      title={initial ? 'Edit category' : `New ${kind} category`}
+      title={initial ? 'Edit category' : presetParentCat ? `New sub-category of ${presetParentCat.name}` : `New ${kind} category`}
       size="sm"
       onClose={onClose}
       onSubmit={save}
@@ -78,6 +105,16 @@ function CategoryForm({ initial, kind, onClose }: { initial: Category | null; ki
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} autoFocus />
         </Field>
       </div>
+      <Field label="Belongs to" hint={hasChildren ? 'Has its own sub-categories, so it stays top level.' : undefined}>
+        <select className="select" value={parentId} onChange={(e) => setParentId(e.target.value)} disabled={hasChildren}>
+          <option value="">Nothing (top-level category)</option>
+          {parents.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </Field>
       <div className="field">
         <span className="field-label">Icon</span>
         <div className="icon-grid" role="group" aria-label="Icon">
@@ -116,10 +153,9 @@ export default function Settings() {
   const toast = useToast();
   const confirm = useConfirm();
   const { settings } = state;
-  const currencies = useMemo(allCurrencies, []);
   const fileRef = useRef<HTMLInputElement>(null);
   const [catKind, setCatKind] = useState<CategoryKind>('expense');
-  const [editingCat, setEditingCat] = useState<Category | 'new' | null>(null);
+  const [editingCat, setEditingCat] = useState<{ cat: Category | null; parentId?: string } | null>(null);
 
   const update = (patch: Partial<typeof settings>) => dispatch({ type: 'settings/update', patch });
   const sizeKb = useMemo(() => Math.round(new Blob([JSON.stringify(state)]).size / 1024), [state]);
@@ -190,14 +226,10 @@ export default function Settings() {
             <Row title="Your name" desc="Used in the greeting on the overview.">
               <input className="input" value={settings.name} onChange={(e) => update({ name: e.target.value })} maxLength={40} placeholder="Optional" />
             </Row>
-            <Row title="Currency" desc="Changing it relabels amounts; it does not convert them.">
-              <select className="select" value={settings.currency} onChange={(e) => update({ currency: e.target.value })}>
-                {currencies.map((c) => (
-                  <option key={c} value={c}>
-                    {c} · {currencyName(c)}
-                  </option>
-                ))}
-              </select>
+            <Row title={`Base currency: ${settings.baseCurrency}`} desc={`${currencyName(settings.baseCurrency)}. Totals, budgets and goals use it.`}>
+              <a className="btn" href="#/currencies">
+                Manage currencies
+              </a>
             </Row>
             <Row title="Show cents" desc="Display amounts with two decimal places.">
               <Switch checked={!settings.hideDecimals} onChange={(v) => update({ hideDecimals: !v })} label="Show cents" />
@@ -279,18 +311,44 @@ export default function Settings() {
           </div>
           <div className="list">
             {state.categories
-              .filter((c) => c.kind === catKind)
+              .filter((c) => c.kind === catKind && !c.parentId)
               .map((c) => (
-                <button key={c.id} type="button" className="list-item" onClick={() => setEditingCat(c)}>
-                  <ChipIcon icon={c.icon} color={c.color} size="sm" />
-                  <span className="list-main">
-                    <span className="list-title">{c.name}</span>
-                  </span>
-                  <span className="list-meta">{usage.get(c.id) ?? 0} uses</span>
-                </button>
+                <div key={c.id} className="cat-group">
+                  <div className="row" style={{ gap: 4 }}>
+                    <button type="button" className="list-item" onClick={() => setEditingCat({ cat: c })}>
+                      <ChipIcon icon={c.icon} color={c.color} size="sm" />
+                      <span className="list-main">
+                        <span className="list-title">{c.name}</span>
+                      </span>
+                      <span className="list-meta">{usage.get(c.id) ?? 0} uses</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost icon sm"
+                      title={`Add a sub-category to ${c.name}`}
+                      aria-label={`Add a sub-category to ${c.name}`}
+                      onClick={() => setEditingCat({ cat: null, parentId: c.id })}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                  {state.categories
+                    .filter((s) => s.parentId === c.id)
+                    .map((s) => (
+                      <button key={s.id} type="button" className="list-item sub" onClick={() => setEditingCat({ cat: s })}>
+                        <CornerDownRight size={14} className="muted" />
+                        <span className="list-main">
+                          <span className="list-title" style={{ fontWeight: 500 }}>
+                            {s.name}
+                          </span>
+                        </span>
+                        <span className="list-meta">{usage.get(s.id) ?? 0} uses</span>
+                      </button>
+                    ))}
+                </div>
               ))}
           </div>
-          <button type="button" className="btn block" style={{ marginTop: 12 }} onClick={() => setEditingCat('new')}>
+          <button type="button" className="btn block" style={{ marginTop: 12 }} onClick={() => setEditingCat({ cat: null })}>
             <Plus size={16} /> Add {catKind} category
           </button>
         </section>
@@ -302,8 +360,9 @@ export default function Settings() {
 
       {editingCat && (
         <CategoryForm
-          initial={editingCat === 'new' ? null : editingCat}
-          kind={editingCat === 'new' ? catKind : editingCat.kind}
+          initial={editingCat.cat}
+          kind={editingCat.cat?.kind ?? catKind}
+          parentId={editingCat.parentId}
           onClose={() => setEditingCat(null)}
         />
       )}

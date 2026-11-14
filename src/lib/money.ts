@@ -7,6 +7,8 @@ export interface MoneyFormatOptions {
   compact?: boolean;
   /** Force-hide decimals (otherwise follows the user setting). */
   decimals?: boolean;
+  /** Currency of the amount; defaults to the base currency. */
+  currency?: string;
 }
 
 interface CachedFormatter {

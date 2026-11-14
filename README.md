@@ -22,20 +22,24 @@ The build is a plain static site. Host `dist/` anywhere (or open it from any sta
 
 | Area | Highlights |
 |---|---|
-| Overview | Net worth with 12-month trend, this month's income/spending vs the same point last month, 6-month cash flow, "safe to spend per day", where your money went, bills due soon, recent activity, goals and balances |
-| Transactions | Expense, income and transfers; search and filter by month, type, account and category; grouped by day with daily totals; CSV export; undo on delete |
-| Accounts | Cash, bank, mobile money, savings, investments, credit cards and loans; balances computed from history; correct a balance without editing history; archive old accounts |
-| Budgets | Monthly limit per category, a "today" tick showing pace through the month, pace warnings for steady spending, one-click budgets suggested from your last 3 months |
+| Overview | Three health gauges (Balance, Cash flow, Spending), net worth trend, this month vs the same point last month, cash flow, safe to spend per day, where your money went, bills due soon, quick add, goals and balances |
+| Transactions | Expense, income and transfers (including currency exchanges); search and filter by month, type, account, category or sub-category; grouped by day; CSV export; undo on delete |
+| Accounts | Cash, bank, mobile money, savings, investments, credit cards and loans, each in its own currency; balances computed from history; correct a balance without editing history; archive old accounts |
+| Currencies | Hold any number of currencies; set rates by hand (either direction) or fetch today's rates online; see what you hold in each; switch base currency with budgets and goals converted |
+| Templates | Saved transactions for one-tap entry; templates without an amount open the form pre-filled; "save as template" when adding a transaction |
+| Budgets | Monthly limit per top-level category (includes its sub-categories), a "today" tick showing pace, pace warnings for steady spending, budgets suggested from your last 3 months |
 | Goals | Target and optional date, required monthly saving, add or withdraw money |
-| Bills & recurring | Weekly, monthly or yearly items; mark paid or received in one tap (records the transaction and moves the due date); skip or pause; fixed costs as a share of income |
-| Insights | 3/6/12-month averages, savings rate, income vs spending, net worth, category breakdown and trend, largest expenses |
-| Settings | Currency, decimals, light/dark/system theme, "hide amounts" privacy blur, category editor, JSON backup and restore, sample data, erase all |
+| Bills & recurring | Weekly, monthly or yearly items in any account currency; mark paid or received in one tap; skip or pause; fixed costs as a share of income |
+| Insights | Any date range (presets or custom), grouped by day, week or month; filter by account, category and sub-category; drill from category into sub-categories; comparison with the previous period; net worth or account balance over time; largest transactions |
+| Settings | Light/dark/system theme, decimals, "hide amounts" privacy blur, categories and sub-categories, JSON backup and restore, sample data, erase all |
 
 Keyboard: press `N` anywhere to add a transaction; `Enter` saves; `Esc` closes.
 
 ## Your data
 
-- Stored in `localStorage` under the key `my-wallet:v1`. Nothing leaves the device.
+- Stored in `localStorage` under the key `my-wallet:v1`. Nothing about your money leaves the device.
+- The only network request is the optional "Update rates online" / "Use today's rate" button, which sends just your base currency code to ExchangeRate-API's free endpoint.
+- Older saved data and backups are upgraded automatically when loaded (schema version 1 to 2).
 - Clearing site data in your browser deletes it. **Export a backup from Settings regularly.**
 - Data is per browser: a phone and a laptop each have their own copy. Use backup/restore to move it.
 - Several open tabs stay in sync.
@@ -46,7 +50,9 @@ Keyboard: press `N` anywhere to add a transaction; `Enter` saves; `Esc` closes.
 src/
   lib/            pure logic, no UI
     types.ts      data model (single source of truth)
-    calc.ts       balances, totals, budgets, goals: pure functions
+    calc.ts       balances, totals, time buckets, budgets, goals: pure functions
+    fx.ts         exchange rates, conversion, the base-currency ledger
+    health.ts     the three health scores and their thresholds
     store.tsx     reducer, persistence, validation of loaded/imported data
     dates.ts      local-date helpers (never parses YYYY-MM-DD as UTC)
     money.ts      formatting and parsing of amounts
@@ -59,6 +65,10 @@ src/
 ## Design decisions
 
 - **Money is stored as integer minor units** (amount x 100). Sums are exact; formatting happens only at the edge.
+- **Every amount lives in its account's currency.** Reports convert to the base currency through a "ledger" view; the type checker refuses raw transactions in any function that adds money up, so a forgotten conversion is a compile error.
+- **Foreign transactions keep the rate of their day.** Updating a rate never rewrites past months. Balances and net worth use today's rate, which is what they are worth now.
+- **Exchanges record both sides.** A transfer between currencies stores the amount sent and the amount received, so the real rate and any fees are kept.
+- **Health gauges are deliberately simple and explainable.** Each shows how it is measured; thresholds are rules of thumb kept in one file (`src/lib/health.ts`) to tune.
 - **Dates are local calendar strings** (`YYYY-MM-DD`). This avoids the classic off-by-one-day bug from UTC parsing.
 - **Balances are derived, never stored.** An account's balance is its opening balance plus its transactions, so it cannot drift out of sync. "Correcting" a balance adjusts the opening balance and leaves history intact.
 - **One reducer, plain React context.** The whole state is small enough that a state library would add weight without benefit.
@@ -66,7 +76,6 @@ src/
 
 ## Known limitations and next steps
 
-- Single currency. Changing the currency relabels amounts; it does not convert them.
 - No bank or mobile-money statement import yet. A CSV importer with column mapping would be the most valuable next feature.
 - No cloud sync. If you want the same data on phone and laptop, the next step would be optional encrypted sync, or a native wrapper.
 - Recurring items are confirmed manually rather than posted automatically, by design, so nothing appears in your history that you did not see.

@@ -6,29 +6,32 @@ import { budgetRows, byCategory, inMonth, monthProgress, type BudgetRow } from '
 import { addMonths, currentMonth, daysInMonth, todayISO } from '../lib/dates';
 import { parseAmount, toInputValue } from '../lib/money';
 import { href } from '../lib/router';
-import { useLookups, useMoney, useStore } from '../lib/store';
+import { useLedger, useLookups, useMoney, useStore } from '../lib/store';
 
 function BudgetForm({ categoryId, onClose }: { categoryId: string | null; onClose: () => void }) {
   const { state, dispatch } = useStore();
   const toast = useToast();
   const fmt = useMoney();
+  const ledger = useLedger();
+  const { rollup } = useLookups();
   const existing = categoryId ? state.budgets.find((b) => b.categoryId === categoryId) : undefined;
   const [cat, setCat] = useState(categoryId ?? '');
   const [amount, setAmount] = useState(toInputValue(existing?.amount ?? 0));
   const [submitted, setSubmitted] = useState(false);
 
   const taken = new Set(state.budgets.map((b) => b.categoryId));
-  const options = state.categories.filter((c) => c.kind === 'expense' && (c.id === categoryId || !taken.has(c.id)));
+  // Budgets are set on top-level categories; they include all sub-categories.
+  const options = state.categories.filter((c) => c.kind === 'expense' && !c.parentId && (c.id === categoryId || !taken.has(c.id)));
 
   // Typical monthly spend over the last 3 full months, as a sensible starting point.
   const typical = useMemo(() => {
     if (!cat) return 0;
     const months = [1, 2, 3].map((i) => addMonths(currentMonth(), -i));
-    const total = state.transactions
-      .filter((t) => t.type === 'expense' && t.categoryId === cat && months.some((m) => t.date.startsWith(m)))
-      .reduce((s, t) => s + t.amount, 0);
+    const total = ledger
+      .filter((t) => t.type === 'expense' && rollup(t.categoryId) === cat && months.some((m) => t.date.startsWith(m)))
+      .reduce((s, t) => s + t.base, 0);
     return Math.round(total / 3);
-  }, [cat, state.transactions]);
+  }, [cat, ledger, rollup]);
 
   const parsed = parseAmount(amount);
   const save = () => {
@@ -83,7 +86,7 @@ function BudgetForm({ categoryId, onClose }: { categoryId: string | null; onClos
       </Field>
       <div className="field">
         <span className="field-label">Monthly limit</span>
-        <AmountInput value={amount} onChange={setAmount} currency={state.settings.currency} invalid={submitted && parsed === null} />
+        <AmountInput value={amount} onChange={setAmount} currency={state.settings.baseCurrency} invalid={submitted && parsed === null} />
         {submitted && parsed === null ? (
           <span className="field-error">Enter an amount greater than zero</span>
         ) : typical > 0 ? (
@@ -145,21 +148,22 @@ function BudgetCard({ row, month, progress, onEdit }: { row: BudgetRow; month: s
 
 export default function Budgets() {
   const { state, dispatch } = useStore();
-  const { category } = useLookups();
+  const { category, rollup } = useLookups();
+  const ledger = useLedger();
   const toast = useToast();
   const [month, setMonth] = useState(currentMonth());
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const today = todayISO();
 
-  const rows = useMemo(() => budgetRows(state, month, today), [state, month, today]);
+  const rows = useMemo(() => budgetRows(state.budgets, ledger, rollup, month, today), [state.budgets, ledger, rollup, month, today]);
   const progress = monthProgress(month, today);
   const total = rows.reduce((s, r) => s + r.budget.amount, 0);
   const spent = rows.reduce((s, r) => s + r.spent, 0);
 
   const budgeted = useMemo(() => new Set(state.budgets.map((b) => b.categoryId)), [state.budgets]);
   const unbudgeted = useMemo(
-    () => byCategory(inMonth(state.transactions, month)).filter((r) => r.categoryId && !budgeted.has(r.categoryId)),
-    [state.transactions, budgeted, month],
+    () => byCategory(inMonth(ledger, month), 'expense', rollup).filter((r) => r.categoryId && !budgeted.has(r.categoryId)),
+    [ledger, rollup, budgeted, month],
   );
 
   const daysLeft = month === currentMonth() ? daysInMonth(month) - Number(today.slice(8, 10)) + 1 : 0;
@@ -168,9 +172,10 @@ export default function Budgets() {
     // One click setup: budget each regularly-used category at its 3-month average, rounded up.
     const months = [1, 2, 3].map((i) => addMonths(currentMonth(), -i));
     const sums = new Map<string, number>();
-    for (const t of state.transactions) {
-      if (t.type !== 'expense' || !t.categoryId || !months.some((m) => t.date.startsWith(m))) continue;
-      sums.set(t.categoryId, (sums.get(t.categoryId) ?? 0) + t.amount);
+    for (const t of ledger) {
+      const parent = rollup(t.categoryId);
+      if (t.type !== 'expense' || !parent || !months.some((m) => t.date.startsWith(m))) continue;
+      sums.set(parent, (sums.get(parent) ?? 0) + t.base);
     }
     let added = 0;
     for (const [categoryId, sum] of sums) {

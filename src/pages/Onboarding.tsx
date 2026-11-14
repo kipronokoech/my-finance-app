@@ -14,7 +14,7 @@ export default function Onboarding() {
   const currencies = useMemo(allCurrencies, []);
 
   const start = () => {
-    const settings = { ...state.settings, name: name.trim(), currency, hideDecimals: prefersWholeUnits(currency), onboarded: true };
+    const settings = { ...state.settings, name: name.trim(), baseCurrency: currency, hideDecimals: prefersWholeUnits(currency), onboarded: true };
     if (mode === 'demo') {
       dispatch({ type: 'state/replace', state: buildDemoState(settings) });
       return;
@@ -25,7 +25,7 @@ export default function Onboarding() {
       state: {
         ...fresh,
         settings,
-        accounts: [{ id: uid(), name: 'Cash', type: 'cash', openingBalance: 0, color: 3, archived: false, createdAt: Date.now() }],
+        accounts: [{ id: uid(), name: 'Cash', type: 'cash', currency, openingBalance: 0, color: 3, archived: false, createdAt: Date.now() }],
       },
     });
   };
@@ -53,7 +53,7 @@ export default function Onboarding() {
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="What should we call you?" autoFocus maxLength={40} />
         </Field>
 
-        <Field label="Main currency" hint="You can change this later in Settings.">
+        <Field label="Main currency" hint="Totals, budgets and goals use this. You can hold other currencies too.">
           <select className="select" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             {currencies.map((c) => (
               <option key={c} value={c}>
