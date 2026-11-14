@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Ellipsis, X, type LucideIcon } from 'lucide-react';
 import { addMonths, formatMonth } from '../lib/dates';
 import { iconFor } from '../lib/icons';
 import { useMoney } from '../lib/store';
-import type { MoneyFormatOptions } from '../lib/money';
+import { cleanTyped, groupTyped, type MoneyFormatOptions } from '../lib/money';
 import type { MonthKey } from '../lib/types';
 
 /* -------------------------------------------------------------------------- */
@@ -213,31 +213,134 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
+/**
+ * Amount field that shows thousands separators as you type ("1,250,000").
+ * `value` and `onChange` use the raw string without separators ("1250000"),
+ * so callers parse it exactly as before. The caret is kept on the same digit
+ * when separators are inserted or removed.
+ */
+export function NumberInput({
+  value,
+  onChange,
+  allowNegative,
+  ...rest
+}: { value: string; onChange: (raw: string) => void; allowNegative?: boolean } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange' | 'type'
+>) {
+  const ref = useRef<HTMLInputElement>(null);
+  // How many significant characters (not separators) sit before the caret.
+  const caret = useRef<number | null>(null);
+  const display = groupTyped(value);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (caret.current === null || !el || document.activeElement !== el) return;
+    let pos = 0;
+    for (let seen = 0; pos < display.length && seen < caret.current; pos++) if (display[pos] !== ',') seen++;
+    el.setSelectionRange(pos, pos);
+    caret.current = null;
+  });
+
+  return (
+    <input
+      {...rest}
+      ref={ref}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      value={display}
+      onChange={(e) => {
+        const el = e.target;
+        const upto = el.value.slice(0, el.selectionStart ?? el.value.length);
+        const raw = cleanTyped(el.value, allowNegative);
+        caret.current = Math.min(upto.replace(/[^\d.-]/g, '').length, raw.length);
+        onChange(raw);
+      }}
+    />
+  );
+}
+
 export function AmountInput({
   value,
   onChange,
   currency,
   autoFocus,
   invalid,
+  label = 'Amount',
 }: {
   value: string;
   onChange: (v: string) => void;
   currency: string;
   autoFocus?: boolean;
   invalid?: boolean;
+  label?: string;
 }) {
   return (
     <div className="amount-input" aria-invalid={invalid}>
       <span className="code">{currency}</span>
-      <input
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder="0"
-        aria-label="Amount"
-        value={value}
-        autoFocus={autoFocus}
-        onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ''))}
-      />
+      <NumberInput placeholder="0" aria-label={label} value={value} autoFocus={autoFocus} onChange={onChange} />
+    </div>
+  );
+}
+
+/** Small "more actions" menu behind a ⋯ button. */
+export function Menu({
+  label,
+  items,
+}: {
+  label: string;
+  items: { label: string; icon?: LucideIcon; onSelect: () => void; danger?: boolean }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return (
+    <div className="menu" ref={ref}>
+      <button
+        type="button"
+        className="btn ghost icon sm"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        title={label}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
+      >
+        <Ellipsis size={17} />
+      </button>
+      {open && (
+        <div className="menu-pop" role="menu">
+          {items.map(({ label: l, icon: Icon, onSelect, danger }) => (
+            <button
+              key={l}
+              type="button"
+              role="menuitem"
+              className={danger ? 'danger' : ''}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+                onSelect();
+              }}
+            >
+              {Icon && <Icon size={15} />}
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

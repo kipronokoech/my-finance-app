@@ -130,28 +130,46 @@ export function HealthGauges() {
   const pct = (x: number) => `${Math.round(Math.abs(x) * 100)}%`;
   const compact = (m: number) => <span className="money">{fmt(m, { compact: Math.abs(m) >= 10_000_000 })}</span>;
 
+  // Balance reports whichever check is weaker as the headline, the other as detail.
+  const runwayLine =
+    balance.months === null ? null : balance.available <= 0 ? (
+      <>Short-term debts are larger than your cash</>
+    ) : (
+      <>
+        <span className="money">{balance.months.toFixed(1)}</span> months of spending covered
+      </>
+    );
+  const debtLine =
+    balance.debtRatio === null || balance.owed === 0 ? (
+      <>You owe nothing</>
+    ) : balance.debtRatio === Infinity || balance.debtRatio > 1 ? (
+      <>You owe more than you own</>
+    ) : (
+      <>
+        You owe <span className="money">{pct(balance.debtRatio)}</span> of what you own
+      </>
+    );
+  const balanceHeadline =
+    balance.limitedBy === 'debt' ? debtLine : (runwayLine ?? 'Add accounts and a month of spending to see this');
+  const balanceDetail =
+    balance.limitedBy === 'debt' ? (
+      <>
+        {compact(balance.owed)} owed · {compact(balance.owned)} owned{runwayLine && balance.months !== null ? <> · {balance.months.toFixed(1)} months covered</> : null}
+      </>
+    ) : balance.limitedBy === 'runway' ? (
+      <>
+        {compact(balance.available)} available · {compact(balance.avgMonthlySpend)} a month · {debtLine}
+      </>
+    ) : null;
+
   return (
     <div className="gauges">
       <Gauge
         title="Balance"
         score={balance.score}
-        headline={
-          balance.months === null ? (
-            'Record a month of spending to see this'
-          ) : (
-            <>
-              <span className="money">{balance.months < 0 ? 0 : balance.months.toFixed(1)}</span> months of spending covered
-            </>
-          )
-        }
-        detail={
-          balance.months === null ? null : (
-            <>
-              {compact(balance.available)} available · {compact(balance.avgMonthlySpend)} a month
-            </>
-          )
-        }
-        explain="Cash, bank, mobile money and savings, minus credit card debt, divided by your average monthly spending over the last 3 months. Under 1 month is at risk, about 3 months is okay, 6 months or more is excellent."
+        headline={balanceHeadline}
+        detail={balanceDetail}
+        explain="Two checks; the gauge shows the weaker. Runway: cash, bank, mobile money and savings (overdrafts count as debt) minus credit card debt, divided by your average monthly spending over the last 3 months. Under 1 month is at risk, about 3 is okay, 6 or more is excellent. Debt load: everything you owe, loans included, against everything you own. Owing nothing is excellent, about a third is okay, owing as much as you own is at risk."
       />
       <Gauge
         title="Cash flow"

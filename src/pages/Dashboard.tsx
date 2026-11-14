@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, Check, CircleAlert, Gauge, Plus, Receipt, Target, TriangleAlert, Wallet, Zap } from 'lucide-react';
 import { ColumnChart, Legend, TrendChart } from '../components/charts';
 import { CategoryBars } from '../components/CategoryBars';
-import { useToast } from '../components/feedback';
+import { PayBillDialog } from '../components/Bills';
 import { HealthGauges } from '../components/HealthGauges';
 import { TemplateButton } from '../components/QuickAdd';
 import { TransactionRow } from '../components/TransactionList';
@@ -16,6 +16,7 @@ import { addMonths, currentMonth, formatDue, formatMonth, formatMonthShort, last
 import { ACCOUNT_TYPES } from '../lib/defaults';
 import { href } from '../lib/router';
 import { useLedger, useLookups, useRates, useStore } from '../lib/store';
+import type { Recurring } from '../lib/types';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -27,12 +28,11 @@ const SPENDING = { key: 'expense', label: 'Spending', color: 'var(--c-1)' };
 const NET_WORTH = { key: 'value', label: 'Net worth', color: 'var(--c-0)' };
 
 export default function Dashboard() {
-  const { state, dispatch } = useStore();
+  const { state } = useStore();
   const { category, account, rollup } = useLookups();
   const ledger = useLedger();
   const rates = useRates();
   const openTx = useTxEditor();
-  const toast = useToast();
   const today = todayISO();
   const month = currentMonth();
   const dayOfMonth = Number(today.slice(8, 10));
@@ -66,11 +66,7 @@ export default function Dashboard() {
   const activeAccounts = state.accounts.filter((a) => !a.archived);
   const goals = state.goals.map((g) => ({ goal: g, status: goalStatus(g, today) })).filter((g) => !g.status.done);
 
-  const payBill = (id: string, nextDate: string, name: string) => {
-    // Catching up on a past due date records it on that date; paying early records today.
-    dispatch({ type: 'recurring/post', id, date: nextDate <= today ? nextDate : today });
-    toast(`${name} recorded`);
-  };
+  const [paying, setPaying] = useState<Recurring | null>(null);
 
   return (
     <>
@@ -307,8 +303,8 @@ export default function Dashboard() {
                       </span>
                     </span>
                     {daysAway <= 3 && (
-                      <button type="button" className="btn sm" onClick={() => payBill(item.id, item.nextDate, item.name)}>
-                        {item.type === 'income' ? 'Received' : 'Paid'}
+                      <button type="button" className="btn sm" onClick={() => setPaying(item)}>
+                        {item.type === 'income' ? 'Record' : 'Pay'}
                       </button>
                     )}
                   </div>
@@ -429,6 +425,7 @@ export default function Dashboard() {
           </div>
         </section>
       </div>
+      {paying && <PayBillDialog item={paying} onClose={() => setPaying(null)} />}
     </>
   );
 }

@@ -36,40 +36,73 @@ const spentBetween = (ledger: LedgerTx[], from: ISODate, to: ISODate) =>
 
 export interface BalanceHealth {
   score: number | null;
-  /** Cash you can reach quickly, minus credit card debt. */
+  /** Which of the two checks set the score (the weaker one). */
+  limitedBy: 'runway' | 'debt' | null;
+  /**
+   * Cash, bank, mobile money and savings, minus credit card debt. Overdrawn
+   * accounts count as negative, so this can go below zero.
+   */
   available: Minor;
   avgMonthlySpend: Minor;
   /** How many months the available cash would cover at the usual spending rate. */
   months: number | null;
+  /** Everything owned (positive balances) and owed (negative balances, any account type). */
+  owned: Minor;
+  owed: Minor;
+  /** owed / owned; Infinity when owing with nothing owned. */
+  debtRatio: number | null;
 }
 
+/** Accounts you can spend from at short notice. Investments and loans are excluded. */
+const LIQUID = new Set(['cash', 'bank', 'mobile', 'savings']);
+
 /**
- * Balance: months of runway. Cash, bank, mobile money and savings, minus card
- * debt, divided by typical monthly spending (last 3 complete months).
- * 0 months is at risk, 3 months is okay, 6+ months is excellent.
+ * Balance looks at two things and reports the weaker:
+ * 1. Runway: cash you can reach (overdrafts and card debt subtracted) divided
+ *    by typical monthly spending. 0 months is at risk, 3 okay, 6+ excellent.
+ * 2. Debt load: what you owe against what you own, across every account,
+ *    loans included. Owing nothing is excellent, about a third is okay,
+ *    owing as much as you own is at risk.
+ * Taking the weaker one means a large debt cannot hide behind a healthy
+ * bank balance, and vice versa.
  */
 export function balanceHealth(state: AppState, ledger: LedgerTx[], rates: Rates, today: ISODate = todayISO()): BalanceHealth {
   const balances = accountBalances(state);
   let available = 0;
+  let owned = 0;
+  let owed = 0;
   for (const a of state.accounts) {
     const b = toBase(balances.get(a.id) ?? 0, a.currency, rates);
-    if (['cash', 'bank', 'mobile', 'savings'].includes(a.type)) available += Math.max(b, 0);
-    else if (a.type === 'card') available += Math.min(b, 0);
+    if (b >= 0) owned += b;
+    else owed -= b;
+    // Signed on purpose: an overdraft is money you owe, not zero.
+    if (LIQUID.has(a.type) || a.type === 'card') available += b;
   }
+
   const month = monthOf(today);
   const prior = [1, 2, 3].map((i) => addMonths(month, -i));
   const earliestMonth = ledger.reduce((m, t) => (t.date < m ? t.date : m), '9999').slice(0, 7);
   const complete = prior.filter((m) => m >= earliestMonth);
   const spend = complete.map((m) => spentBetween(ledger, `${m}-01`, `${m}-${daysInMonth(m)}`));
   const avgMonthlySpend = spend.length ? Math.round(spend.reduce((s, x) => s + x, 0) / spend.length) : 0;
-  if (avgMonthlySpend <= 0) return { score: null, available, avgMonthlySpend, months: null };
-  const months = available / avgMonthlySpend;
-  return {
-    score: interpolate(months, [[0, -1], [1, -0.5], [3, 0], [6, 1]]),
-    available,
-    avgMonthlySpend,
-    months,
-  };
+
+  const months = avgMonthlySpend > 0 ? Math.max(available, 0) / avgMonthlySpend : null;
+  const runwayScore = months === null ? null : interpolate(months, [[0, -1], [1, -0.5], [3, 0], [6, 1]]);
+
+  const debtRatio = owned + owed === 0 ? null : owned > 0 ? owed / owned : Infinity;
+  const debtScore =
+    debtRatio === null ? null : interpolate(Math.min(debtRatio, 2), [[0, 1], [0.15, 0.5], [0.35, 0], [0.6, -0.6], [1, -1]]);
+
+  let score: number | null = null;
+  let limitedBy: BalanceHealth['limitedBy'] = null;
+  if (runwayScore !== null && (debtScore === null || runwayScore <= debtScore)) {
+    score = runwayScore;
+    limitedBy = 'runway';
+  } else if (debtScore !== null) {
+    score = debtScore;
+    limitedBy = 'debt';
+  }
+  return { score, limitedBy, available, avgMonthlySpend, months, owned, owed, debtRatio };
 }
 
 /* -------------------------------------------------------------------------- */

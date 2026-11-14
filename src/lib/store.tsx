@@ -26,8 +26,11 @@ export type Action =
   | { type: 'goal/entry'; goalId: string; entry: GoalEntry }
   | { type: 'recurring/upsert'; item: Recurring }
   | { type: 'recurring/delete'; id: string }
-  | { type: 'recurring/post'; id: string; date: ISODate }
+  /** Record a payment of a recurring item and move its due date on. Overrides default to the item's own values. */
+  | { type: 'recurring/post'; id: string; date: ISODate; txId?: string; amount?: number; accountId?: string; note?: string }
   | { type: 'recurring/skip'; id: string }
+  /** Undo for pay/skip/pause: put the item back as it was and remove the payment it created. */
+  | { type: 'recurring/restore'; item: Recurring; removeTxId?: string }
   | { type: 'template/upsert'; template: Template }
   | { type: 'template/delete'; id: string }
   /** Records a template with a fixed amount as a transaction right away. */
@@ -167,16 +170,17 @@ function reducer(state: AppState, action: Action): AppState {
     case 'recurring/post': {
       const r = state.recurring.find((x) => x.id === action.id);
       if (!r) return state;
+      const accountId = action.accountId ?? r.accountId;
       const tx: Transaction = {
-        id: uid(),
+        id: action.txId ?? uid(),
         type: r.type,
-        amount: r.amount,
+        amount: action.amount ?? r.amount,
         date: action.date,
-        accountId: r.accountId,
+        accountId,
         categoryId: r.categoryId,
-        note: r.name,
+        note: action.note ?? r.name,
         recurringId: r.id,
-        rate: rateForAccount(state, r.accountId),
+        rate: rateForAccount(state, accountId),
         createdAt: Date.now(),
       };
       return {
@@ -190,6 +194,13 @@ function reducer(state: AppState, action: Action): AppState {
       if (!r) return state;
       return { ...state, recurring: upsert(state.recurring, { ...r, nextDate: advanceDate(r.nextDate, r.frequency, r.anchorDay) }) };
     }
+
+    case 'recurring/restore':
+      return {
+        ...state,
+        recurring: upsert(state.recurring, action.item),
+        transactions: action.removeTxId ? state.transactions.filter((t) => t.id !== action.removeTxId) : state.transactions,
+      };
 
     case 'template/upsert':
       return { ...state, templates: upsert(state.templates, action.template) };

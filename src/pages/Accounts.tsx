@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Archive, ArchiveRestore, Plus, Trash2, Wallet } from 'lucide-react';
 import { useConfirm, useToast } from '../components/feedback';
-import { ChipIcon, ColorPicker, Empty, Field, Modal, Money, PageHeader } from '../components/ui';
+import { ChipIcon, ColorPicker, Empty, Field, Modal, Money, NumberInput, PageHeader } from '../components/ui';
 import { accountBalances, inMonth, netWorth } from '../lib/calc';
 import { currentMonth } from '../lib/dates';
 import { ACCOUNT_TYPES, uid } from '../lib/defaults';
@@ -152,7 +152,7 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
           error={submitted ? amountError : null}
           hint={isNew ? undefined : 'Changing this corrects the balance without touching transactions.'}
         >
-          <input className="input tnum" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+          <NumberInput className="input tnum" value={amount} onChange={setAmount} placeholder="0" allowNegative />
         </Field>
         <Field label="Colour" full>
           <ColorPicker value={color} onChange={setColor} />
@@ -212,7 +212,7 @@ export default function Accounts() {
           </button>
         </div>
         <div>
-          <div className="mini-label">{bal < 0 ? 'Owed' : 'Balance'}</div>
+          <div className="mini-label">{bal < 0 ? (meta.liability ? 'Owed' : 'Overdrawn') : 'Balance'}</div>
           <div className="tile-value">
             <Money value={bal} currency={a.currency} tone={bal < 0 ? 'neg' : 'none'} />
           </div>

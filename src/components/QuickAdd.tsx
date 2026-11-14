@@ -4,6 +4,7 @@ import { uid } from '../lib/defaults';
 import { useLookups, useStore } from '../lib/store';
 import type { Template } from '../lib/types';
 import { useToast } from './feedback';
+import { useOverdraftGuard } from './overdraft';
 import { draftFromTemplate, useTxEditor } from './TxEditor';
 import { ChipIcon, Money } from './ui';
 
@@ -15,11 +16,13 @@ export function useUseTemplate() {
   const { dispatch } = useStore();
   const openTx = useTxEditor();
   const toast = useToast();
-  return (t: Template) => {
+  const guardOverdraft = useOverdraftGuard();
+  return async (t: Template) => {
     if (!t.amount) {
       openTx(draftFromTemplate(t));
       return;
     }
+    if (!(await guardOverdraft(t.accountId, t.type === 'income' ? t.amount : -t.amount))) return;
     const txId = uid();
     dispatch({ type: 'template/post', id: t.id, date: todayISO(), txId });
     toast(`${t.name} added`, { label: 'Undo', run: () => dispatch({ type: 'tx/delete', id: txId }) });

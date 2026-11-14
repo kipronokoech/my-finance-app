@@ -1,14 +1,16 @@
-import { useState } from 'react';
-import { CalendarClock, Pause, Play, Plus, SkipForward, Trash2 } from 'lucide-react';
-import { useConfirm, useToast } from '../components/feedback';
-import { AmountInput, ChipIcon, Empty, Field, Modal, Money, PageHeader, Segmented } from '../components/ui';
-import { monthlyEquivalent } from '../lib/calc';
+import { useMemo, useState } from 'react';
+import { CalendarClock, Pause, Pencil, Play, Plus, SkipForward, Trash2 } from 'lucide-react';
+import { PayBillDialog, useBillActions } from '../components/Bills';
+import { useToast } from '../components/feedback';
+import { TransactionRow } from '../components/TransactionList';
+import { AmountInput, ChipIcon, Empty, Field, Menu, Modal, Money, PageHeader, Segmented } from '../components/ui';
+import { monthlyEquivalent, sortTransactions } from '../lib/calc';
 import { daysBetween, formatDate, formatDue, parseISODate, todayISO } from '../lib/dates';
 import { uid } from '../lib/defaults';
 import { parseAmount, toInputValue } from '../lib/money';
 import { CategoryOptions } from '../components/CategoryPicker';
 import { toBase } from '../lib/fx';
-import { useLookups, useRates, useStore } from '../lib/store';
+import { useLedger, useLookups, useRates, useStore } from '../lib/store';
 import type { Frequency, Recurring as RecurringItem } from '../lib/types';
 
 const FREQ_LABEL: Record<Frequency, string> = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
@@ -16,8 +18,13 @@ const FREQ_LABEL: Record<Frequency, string> = { weekly: 'Weekly', monthly: 'Mont
 function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; onClose: () => void }) {
   const { state, dispatch } = useStore();
   const toast = useToast();
-  const confirm = useConfirm();
+  const bills = useBillActions();
+  const ledger = useLedger();
   const accounts = state.accounts.filter((a) => !a.archived || a.id === initial?.accountId);
+  const history = useMemo(
+    () => (initial ? sortTransactions(ledger.filter((t) => t.recurringId === initial.id)).slice(0, 6) : []),
+    [ledger, initial],
+  );
 
   const [type, setType] = useState<'expense' | 'income'>(initial?.type ?? 'expense');
   const [name, setName] = useState(initial?.name ?? '');
@@ -59,17 +66,10 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
     onClose();
   };
 
-  const remove = async () => {
+  // No confirm dialog: deleting can be undone from the toast, and payments already recorded are kept.
+  const remove = () => {
     if (!initial) return;
-    const ok = await confirm({
-      title: `Delete "${initial.name}"?`,
-      message: 'Transactions already recorded from it are kept.',
-      confirmLabel: 'Delete',
-      danger: true,
-    });
-    if (!ok) return;
-    dispatch({ type: 'recurring/delete', id: initial.id });
-    toast('Deleted');
+    bills.remove(initial);
     onClose();
   };
 
@@ -151,18 +151,35 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
           <input type="date" className="input" value={nextDate} onChange={(e) => setNextDate(e.target.value)} />
         </Field>
       </div>
+      {initial && (
+        <div className="field">
+          <span className="field-label">Recent payments</span>
+          {history.length === 0 ? (
+            <span className="field-hint">None recorded yet.</span>
+          ) : (
+            <div className="list">
+              {history.map((t) => (
+                <TransactionRow key={t.id} tx={t} showDate />
+              ))}
+            </div>
+          )}
+          <span className="field-hint">Open a payment to change or delete it. Paid twice by mistake? Delete one, then set "Next due" back.</span>
+        </div>
+      )}
     </Modal>
   );
 }
 
 export default function Recurring() {
-  const { state, dispatch } = useStore();
+  const { state } = useStore();
   const { category, account } = useLookups();
+  const ledger = useLedger();
   const rates = useRates();
+  const bills = useBillActions();
   // Monthly figures are in the base currency, each item converted at today's rate.
   const monthlyBase = (r: RecurringItem) => toBase(monthlyEquivalent(r), account.get(r.accountId)?.currency ?? state.settings.baseCurrency, rates);
-  const toast = useToast();
   const [editing, setEditing] = useState<RecurringItem | 'new' | null>(null);
+  const [paying, setPaying] = useState<RecurringItem | null>(null);
   const today = todayISO();
 
   const items = [...state.recurring].sort((a, b) => Number(b.active) - Number(a.active) || a.nextDate.localeCompare(b.nextDate));
@@ -171,17 +188,18 @@ export default function Recurring() {
   const monthlyIn = active.filter((r) => r.type === 'income').reduce((s, r) => s + monthlyBase(r), 0);
   const overdue = active.filter((r) => r.nextDate < today).length;
 
-  const post = (r: RecurringItem) => {
-    const date = r.nextDate <= today ? r.nextDate : today;
-    dispatch({ type: 'recurring/post', id: r.id, date });
-    toast(`${r.name} recorded for ${formatDate(date)}`);
-  };
+  /** Most recent recorded payment per recurring item. */
+  const lastPaid = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of ledger) if (t.recurringId && (m.get(t.recurringId) ?? '') < t.date) m.set(t.recurringId, t.date);
+    return m;
+  }, [ledger]);
 
   return (
     <>
       <PageHeader
         title="Bills & recurring"
-        subtitle="Rent, subscriptions, school fees, salary. Mark them paid in one tap and they are recorded for you."
+        subtitle="Rent, subscriptions, school fees, salary. Review and record each payment; every action can be undone."
         actions={
           <button type="button" className="btn primary" onClick={() => setEditing('new')}>
             <Plus size={16} /> Add
@@ -241,19 +259,16 @@ export default function Recurring() {
               {items.map((r) => {
                 const cat = r.categoryId ? category.get(r.categoryId) : undefined;
                 const days = daysBetween(today, r.nextDate);
+                const paid = lastPaid.get(r.id);
                 return (
-                  <div key={r.id} className="list-item" style={{ opacity: r.active ? 1 : 0.55, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="row"
-                      style={{ flex: '1 1 240px', minWidth: 0, border: 0, background: 'none', padding: 0, textAlign: 'left' }}
-                      onClick={() => setEditing(r)}
-                    >
+                  <div key={r.id} className={`list-item bill-row ${r.active ? '' : 'paused'}`}>
+                    <button type="button" className="bill-main" onClick={() => setEditing(r)}>
                       <ChipIcon icon={cat?.icon ?? 'repeat'} color={cat?.color} neutral={!cat} />
                       <span className="list-main">
                         <span className="list-title">{r.name}</span>
                         <span className="list-meta">
                           {FREQ_LABEL[r.frequency]} · {account.get(r.accountId)?.name ?? 'No account'}
+                          {paid ? ` · last ${r.type === 'income' ? 'received' : 'paid'} ${formatDate(paid)}` : ''}
                         </span>
                       </span>
                       <span className="list-end">
@@ -269,40 +284,34 @@ export default function Recurring() {
                           {r.active ? (
                             <span className={`badge ${days < 0 ? 'over' : days <= 3 ? 'warning' : ''}`}>{formatDue(r.nextDate, today)}</span>
                           ) : (
-                            'Paused'
+                            <span className="badge">Paused</span>
                           )}
                         </span>
                       </span>
                     </button>
-                    <div className="row" style={{ gap: 4 }}>
-                      {r.active && (
-                        <>
-                          <button type="button" className="btn sm" onClick={() => post(r)}>
-                            {r.type === 'income' ? 'Received' : 'Paid'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn ghost icon sm"
-                            title="Skip this one"
-                            aria-label={`Skip ${r.name} this time`}
-                            onClick={() => {
-                              dispatch({ type: 'recurring/skip', id: r.id });
-                              toast(`${r.name} skipped`);
-                            }}
-                          >
-                            <SkipForward size={16} />
-                          </button>
-                        </>
+                    <div className="bill-actions">
+                      {r.active ? (
+                        <button type="button" className="btn sm" onClick={() => setPaying(r)}>
+                          {r.type === 'income' ? 'Record' : 'Pay'}
+                        </button>
+                      ) : (
+                        <button type="button" className="btn sm" onClick={() => bills.togglePause(r)}>
+                          <Play size={14} /> Resume
+                        </button>
                       )}
-                      <button
-                        type="button"
-                        className="btn ghost icon sm"
-                        title={r.active ? 'Pause' : 'Resume'}
-                        aria-label={r.active ? `Pause ${r.name}` : `Resume ${r.name}`}
-                        onClick={() => dispatch({ type: 'recurring/upsert', item: { ...r, active: !r.active } })}
-                      >
-                        {r.active ? <Pause size={16} /> : <Play size={16} />}
-                      </button>
+                      <Menu
+                        label={`More actions for ${r.name}`}
+                        items={[
+                          { label: 'Edit', icon: Pencil, onSelect: () => setEditing(r) },
+                          ...(r.active
+                            ? [
+                                { label: 'Skip this one', icon: SkipForward, onSelect: () => bills.skip(r) },
+                                { label: 'Pause', icon: Pause, onSelect: () => bills.togglePause(r) },
+                              ]
+                            : []),
+                          { label: 'Delete', icon: Trash2, onSelect: () => bills.remove(r), danger: true },
+                        ]}
+                      />
                     </div>
                   </div>
                 );
@@ -313,6 +322,7 @@ export default function Recurring() {
       )}
 
       {editing && <RecurringForm initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {paying && <PayBillDialog item={paying} onClose={() => setPaying(null)} />}
     </>
   );
 }

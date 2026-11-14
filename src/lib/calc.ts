@@ -1,4 +1,5 @@
 import { addDays, daysBetween, daysInMonth, monthOf, parseISODate, todayISO } from './dates';
+import { ACCOUNT_TYPES } from './defaults';
 import { toBase, type LedgerTx, type Rates } from './fx';
 import type { Account, AppState, Budget, Goal, ISODate, Minor, MonthKey, Recurring, Transaction } from './types';
 
@@ -315,4 +316,34 @@ export function monthlyEquivalent(r: Recurring): Minor {
 /** Newest first; same-day ties broken by creation time. */
 export function sortTransactions<T extends Transaction>(txs: T[]): T[] {
   return [...txs].sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
+}
+
+export interface Projection {
+  /** Balance without the transaction being added or edited. */
+  before: Minor;
+  after: Minor;
+  /** True when an account that should not go negative ends up below zero because of this change. */
+  overdraws: boolean;
+}
+
+/**
+ * What an account's balance would be after a change of `delta` (in the
+ * account's currency), ignoring `excludeTxId` (the transaction being edited).
+ * Cards and loans are expected to go negative, so they never "overdraw".
+ */
+export function projectBalance(
+  state: Pick<AppState, 'accounts' | 'transactions'>,
+  accountId: string,
+  delta: Minor,
+  excludeTxId?: string,
+): Projection | null {
+  const account = state.accounts.find((a) => a.id === accountId);
+  if (!account) return null;
+  let before = account.openingBalance;
+  for (const t of state.transactions) {
+    if (t.id === excludeTxId) continue;
+    for (const [id, d] of deltas(t)) if (id === accountId) before += d;
+  }
+  const after = before + delta;
+  return { before, after, overdraws: !ACCOUNT_TYPES[account.type].liability && delta < 0 && after < 0 };
 }

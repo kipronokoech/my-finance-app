@@ -125,3 +125,30 @@ export function guessCurrency(): string {
     return 'USD';
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Typing amounts with thousands separators                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Clean what the user typed into a raw amount string: digits, at most one
+ * dot (the decimal point) with up to 2 decimals, an optional leading minus.
+ * Commas are always treated as thousands separators and dropped.
+ */
+export function cleanTyped(input: string, allowNegative = false): string {
+  const negative = allowNegative && input.trim().startsWith('-');
+  let s = input.replace(/[^\d.]/g, '');
+  const dot = s.indexOf('.');
+  if (dot >= 0) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+  s = s.replace(/^0+(?=\d)/, '');
+  return (negative ? '-' : '') + s;
+}
+
+/** "1234567.5" -> "1,234,567.5" for display while typing (keeps a trailing dot). */
+export function groupTyped(raw: string): string {
+  const negative = raw.startsWith('-');
+  const body = negative ? raw.slice(1) : raw;
+  const [int, dec] = body.split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (negative ? '-' : '') + grouped + (dec !== undefined ? `.${dec}` : '');
+}

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { ArrowRightLeft, Trash2 } from 'lucide-react';
-import { sortTransactions } from '../lib/calc';
+import { ArrowRightLeft, Trash2, TriangleAlert } from 'lucide-react';
+import { projectBalance, sortTransactions, type Projection } from '../lib/calc';
 import { uid } from '../lib/defaults';
 import { convert, formatRate } from '../lib/fx';
 import { parseAmount, toInputValue } from '../lib/money';
@@ -9,6 +9,7 @@ import { newTransaction, useLookups, useMoney, useRates, useStore } from '../lib
 import type { Template, Transaction, TxType } from '../lib/types';
 import { CategoryPicker, useCategoryLabel } from './CategoryPicker';
 import { useToast } from './feedback';
+import { useOverdraftGuard } from './overdraft';
 import { AmountInput, Field, Modal, Segmented } from './ui';
 
 /* -------------------------------------------------------------------------- */
@@ -100,6 +101,7 @@ function TransactionForm({
   const fmt = useMoney();
   const toast = useToast();
   const categoryLabel = useCategoryLabel();
+  const guardOverdraft = useOverdraftGuard();
   const base = state.settings.baseCurrency;
   const isNew = !state.transactions.some((t) => t.id === initial.id);
 
@@ -198,9 +200,19 @@ function TransactionForm({
     note: note.trim(),
   });
 
-  const save = (andNew = false) => {
+  // Balances before and after this transaction, for the hints and the overdraft warning.
+  const excludeId = isNew ? undefined : initial.id;
+  const fromDelta = parsed ? (type === 'income' ? parsed : -parsed) : 0;
+  const fromProjection = accountId ? projectBalance(state, accountId, fromDelta, excludeId) : null;
+  const toProjection =
+    type === 'transfer' && toAccountId && toAccountId !== accountId
+      ? projectBalance(state, toAccountId, isExchange ? (parsedReceived ?? 0) : (parsed ?? 0), excludeId)
+      : null;
+
+  const save = async (andNew = false) => {
     setSubmitted(true);
     if (!valid) return;
+    if (!(await guardOverdraft(accountId, fromDelta, excludeId))) return;
     const tx = build();
     dispatch({ type: 'tx/upsert', tx });
     if (asTemplate) {
@@ -326,11 +338,19 @@ function TransactionForm({
       )}
 
       <div className="fields">
-        <Field label={type === 'transfer' ? 'From account' : 'Account'} error={show(errors.account)}>
+        <Field
+          label={type === 'transfer' ? 'From account' : 'Account'}
+          error={show(errors.account)}
+          hint={<BalanceLine projection={fromProjection} currency={fromCurrency} changed={!!parsed} />}
+        >
           {accountSelect(accountId, setAccountId)}
         </Field>
         {type === 'transfer' ? (
-          <Field label="To account" error={show(errors.toAccount)}>
+          <Field
+            label="To account"
+            error={show(errors.toAccount)}
+            hint={<BalanceLine projection={toProjection} currency={toCurrency} changed={!!parsed} />}
+          >
             {accountSelect(toAccountId, (v) => {
               setToAccountId(v);
               setReceivedTouched(false);
@@ -377,6 +397,15 @@ function TransactionForm({
           </div>
         )}
 
+        {fromProjection?.overdraws && (
+          <div className="callout warn full" role="alert">
+            <TriangleAlert size={18} />
+            <span>
+              This takes <strong>{account.get(accountId)?.name}</strong> below zero, to{' '}
+              <strong className="money">{fmt(fromProjection.after, { currency: fromCurrency })}</strong>. You will be asked to confirm.
+            </span>
+          </div>
+        )}
         {type === 'transfer' && (
           <Field label="Date" error={show(errors.date)} full>
             <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -405,5 +434,23 @@ function TransactionForm({
         )}
       </div>
     </Modal>
+  );
+}
+
+/** "Balance KES 769,860 → KES 768,000 after" under an account picker. */
+function BalanceLine({ projection, currency, changed }: { projection: Projection | null; currency: string; changed: boolean }) {
+  const fmt = useMoney();
+  if (!projection) return null;
+  const money = (m: number) => fmt(m, { currency });
+  return (
+    <span className="balance-line">
+      Balance <strong className={`money ${projection.before < 0 ? 'neg' : ''}`}>{money(projection.before)}</strong>
+      {changed && projection.after !== projection.before && (
+        <>
+          {' '}
+          → <strong className={`money ${projection.after < 0 ? 'neg' : ''}`}>{money(projection.after)}</strong> after
+        </>
+      )}
+    </span>
   );
 }

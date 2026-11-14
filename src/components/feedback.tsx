@@ -15,27 +15,53 @@ type ShowToast = (message: string, action?: Toast['action']) => void;
 
 const ToastContext = createContext<ShowToast>(() => {});
 
+/** Undo toasts stay long enough to notice a slip; hovering or focusing one pauses it. */
+const TOAST_MS = { plain: 3500, undo: 10_000 };
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
-  const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback((id: number) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setToasts((ts) => ts.filter((t) => t.id !== id));
+  }, []);
+
+  const schedule = useCallback(
+    (id: number, ms: number) => {
+      clearTimeout(timers.current.get(id));
+      timers.current.set(id, setTimeout(() => dismiss(id), ms));
+    },
+    [dismiss],
+  );
 
   const show = useCallback<ShowToast>(
     (message, action) => {
       const id = nextId.current++;
       setToasts((ts) => [...ts.slice(-2), { id, message, action }]);
-      setTimeout(() => dismiss(id), action ? 6000 : 3000);
+      schedule(id, action ? TOAST_MS.undo : TOAST_MS.plain);
     },
-    [dismiss],
+    [schedule],
   );
+
+  const pause = (id: number) => clearTimeout(timers.current.get(id));
+  const resume = (t: Toast) => schedule(t.id, t.action ? 4000 : 2000);
 
   return (
     <ToastContext.Provider value={show}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="toast">
+          <div
+            key={t.id}
+            className="toast"
+            onMouseEnter={() => pause(t.id)}
+            onMouseLeave={() => resume(t)}
+            onFocus={() => pause(t.id)}
+            onBlur={() => resume(t)}
+          >
             <span>{t.message}</span>
             {t.action && (
               <button
