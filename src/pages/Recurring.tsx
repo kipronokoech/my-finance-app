@@ -10,13 +10,13 @@ import { uid } from '../lib/defaults';
 import { parseAmount, toInputValue } from '../lib/money';
 import { CategoryOptions } from '../components/CategoryPicker';
 import { toBase } from '../lib/fx';
-import { useLedger, useLookups, useRates, useStore } from '../lib/store';
+import { useLedger, useLookups, useRates, useStore, useFormStore } from '../lib/store';
 import type { Frequency, Recurring as RecurringItem } from '../lib/types';
 
 const FREQ_LABEL: Record<Frequency, string> = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
 
 function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const bills = useBillActions();
   const ledger = useLedger();
@@ -43,10 +43,10 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
     date: !nextDate ? 'Choose a date' : null,
   };
 
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (Object.values(errors).some(Boolean)) return;
-    dispatch({
+    if (!(await dispatch({
       type: 'recurring/upsert',
       item: {
         id: initial?.id ?? uid(),
@@ -61,16 +61,15 @@ function RecurringForm({ initial, onClose }: { initial: RecurringItem | null; on
         nextDate,
         active: initial?.active ?? true,
       },
-    });
+    }))) return;
     toast(initial ? 'Saved' : 'Recurring item added');
     onClose();
   };
 
   // No confirm dialog: deleting can be undone from the toast, and payments already recorded are kept.
-  const remove = () => {
+  const remove = async () => {
     if (!initial) return;
-    bills.remove(initial);
-    onClose();
+    if (await bills.remove(initial)) onClose();
   };
 
   return (

@@ -8,7 +8,7 @@ import { exportBackup, exportCsv } from '../lib/io';
 import { currencyName } from '../lib/money';
 import { navigate } from '../lib/router';
 import { buildDemoState } from '../lib/seed';
-import { normaliseState, STORAGE_KEY, useStore } from '../lib/store';
+import { normaliseState, useStore, useFormStore } from '../lib/store';
 import type { Category, CategoryKind, ThemePref } from '../lib/types';
 
 function CategoryForm({
@@ -22,7 +22,7 @@ function CategoryForm({
   parentId?: string;
   onClose: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const confirm = useConfirm();
   const presetParentCat = state.categories.find((c) => c.id === presetParent);
@@ -46,13 +46,13 @@ function CategoryForm({
   );
   const error = !name.trim() ? 'Give it a name' : duplicate ? 'A category with this name already exists' : null;
 
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (error) return;
-    dispatch({
+    if (!(await dispatch({
       type: 'category/upsert',
       category: { id: initial?.id ?? uid(), name: name.trim(), kind, icon, color, parentId: parentId || undefined },
-    });
+    }))) return;
     toast(initial ? 'Category saved' : 'Category added');
     onClose();
   };
@@ -72,7 +72,7 @@ function CategoryForm({
       danger: true,
     });
     if (!ok) return;
-    dispatch({ type: 'category/delete', id: initial.id });
+    if (!(await dispatch({ type: 'category/delete', id: initial.id }))) return;
     toast('Category deleted');
     onClose();
   };
@@ -175,7 +175,7 @@ export default function Settings() {
         danger: true,
       });
       if (!ok) return;
-      dispatch({ type: 'state/replace', state: { ...next, settings: { ...next.settings, onboarded: true } } });
+      if (!(await dispatch({ type: 'state/replace', state: { ...next, settings: { ...next.settings, onboarded: true } } }))) return;
       toast('Backup restored');
     } catch (err) {
       toast(err instanceof Error && err.message.length < 80 ? err.message : 'That file could not be read as a backup.');
@@ -190,7 +190,7 @@ export default function Settings() {
       danger: true,
     });
     if (!ok) return;
-    dispatch({ type: 'state/replace', state: buildDemoState(settings) });
+    if (!(await dispatch({ type: 'state/replace', state: buildDemoState(settings) }))) return;
     navigate('/');
     toast('Sample data loaded');
   };
@@ -203,8 +203,7 @@ export default function Settings() {
       danger: true,
     });
     if (!ok) return;
-    localStorage.removeItem(STORAGE_KEY);
-    dispatch({ type: 'state/replace', state: emptyState() });
+    if (!(await dispatch({ type: 'state/replace', state: emptyState() }))) return;
     navigate('/');
   };
 

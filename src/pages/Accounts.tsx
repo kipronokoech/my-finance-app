@@ -8,7 +8,7 @@ import { ACCOUNT_TYPES, uid } from '../lib/defaults';
 import { toInputValue } from '../lib/money';
 import { href, navigate, useRoute } from '../lib/router';
 import { toBase } from '../lib/fx';
-import { useRates, useStore } from '../lib/store';
+import { useRates, useStore, useFormStore } from '../lib/store';
 import { currencyName } from '../lib/money';
 import type { Account, AccountType } from '../lib/types';
 
@@ -18,11 +18,12 @@ function parseSigned(input: string): number | null {
   if (s === '' || s === '-') return 0;
   if (!/^-?\d*\.?\d*$/.test(s)) return null;
   const v = Number(s);
-  return Number.isFinite(v) ? Math.round(v * 100) : null;
+  const minor = Math.round(v * 100);
+  return Number.isSafeInteger(minor) ? minor : null;
 }
 
 function AccountForm({ initial, balance, onClose }: { initial: Account | null; balance: number; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const confirm = useConfirm();
   const isNew = !initial;
@@ -35,6 +36,7 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
   const held = [base, ...state.currencies.map((c) => c.code)];
   // Changing currency would silently reinterpret every recorded amount.
   const hasHistory = !!initial && state.transactions.some((t) => t.accountId === initial.id || t.toAccountId === initial.id);
+  const currencyFixed = hasHistory || (!!initial && (state.recurring.some((r) => r.accountId === initial.id) || state.templates.some((t) => t.accountId === initial.id || t.toAccountId === initial.id)));
   const liability = ACCOUNT_TYPES[type].liability;
   // Debts are entered as a positive "amount owed" and stored as negative balances.
   const shownBalance = isNew ? 0 : balance;
@@ -48,13 +50,13 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
   const nameError = !name.trim() ? 'Give the account a name' : null;
   const amountError = parsed === null ? 'Enter a valid number' : null;
 
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (nameError || amountError) return;
     const target = liability ? -parsed! : parsed!;
     // Editing "current balance" shifts the opening balance, leaving history untouched.
     const openingBalance = isNew ? target : initial.openingBalance + (target - balance);
-    dispatch({
+    if (!(await dispatch({
       type: 'account/upsert',
       account: {
         id: initial?.id ?? uid(),
@@ -66,7 +68,7 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
         archived: initial?.archived ?? false,
         createdAt: initial?.createdAt ?? Date.now(),
       },
-    });
+    }))) return;
     toast(isNew ? 'Account added' : 'Account saved');
     onClose();
   };
@@ -84,7 +86,7 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
       danger: true,
     });
     if (!ok) return;
-    dispatch({ type: 'account/delete', id: initial.id });
+    if (!(await dispatch({ type: 'account/delete', id: initial.id }))) return;
     toast('Account deleted');
     onClose();
   };
@@ -97,7 +99,7 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
       footer={
         <>
           {!isNew && (
-            <button type="button" className="btn ghost danger left" onClick={remove}>
+            <button type="button" className="btn ghost danger left" onClick={remove} disabled={hasHistory} title={hasHistory ? "Archive this account to preserve its history and transfers." : undefined}>
               <Trash2 size={16} /> Delete
             </button>
           )}
@@ -115,7 +117,11 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Main bank, Mobile money, Wallet" maxLength={40} autoFocus />
         </Field>
         <Field label="Type">
-          <select className="select" value={type} onChange={(e) => setType(e.target.value as AccountType)}>
+          <select className="select" value={type} onChange={(e) => {
+            const next = e.target.value as AccountType;
+            if (ACCOUNT_TYPES[next].liability !== liability && parsed !== null) setAmount(toInputValue(-parsed));
+            setType(next);
+          }}>
             {Object.entries(ACCOUNT_TYPES).map(([k, v]) => (
               <option key={k} value={k}>
                 {v.label}
@@ -126,8 +132,8 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
         <Field
           label="Currency"
           hint={
-            hasHistory ? (
-              'Fixed once the account has transactions.'
+            currencyFixed ? (
+              'Fixed while the account has transactions, bills or templates.'
             ) : (
               <>
                 Missing one?{' '}
@@ -138,7 +144,7 @@ function AccountForm({ initial, balance, onClose }: { initial: Account | null; b
             )
           }
         >
-          <select className="select" value={currency} onChange={(e) => setCurrency(e.target.value)} disabled={hasHistory}>
+          <select className="select" value={currency} onChange={(e) => setCurrency(e.target.value)} disabled={currencyFixed}>
             {held.map((c) => (
               <option key={c} value={c}>
                 {c} · {currencyName(c)}
@@ -178,8 +184,8 @@ export default function Accounts() {
   const active = state.accounts.filter((a) => !a.archived);
   const archived = state.accounts.filter((a) => a.archived);
 
-  const toggleArchive = (a: Account) => {
-    dispatch({ type: 'account/upsert', account: { ...a, archived: !a.archived } });
+  const toggleArchive = async (a: Account) => {
+    if (!(await dispatch({ type: 'account/upsert', account: { ...a, archived: !a.archived } }))) return;
     toast(a.archived ? `${a.name} restored` : `${a.name} archived`);
   };
 
@@ -188,7 +194,7 @@ export default function Accounts() {
     const meta = ACCOUNT_TYPES[a.type];
     const count = monthTx.filter((t) => t.accountId === a.id || t.toAccountId === a.id).length;
     return (
-      <article key={a.id} className="card tile" onClick={() => setEditing(a)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(a)}>
+      <article key={a.id} className="card tile" onClick={() => setEditing(a)} role="button" tabIndex={0} onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && setEditing(a)}>
         <div className="tile-top">
           <ChipIcon icon={meta.icon} color={a.color} />
           <div className="list-main">

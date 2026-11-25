@@ -7,13 +7,13 @@ import { formatDate, formatMonth, monthOf, todayISO } from '../lib/dates';
 import { uid } from '../lib/defaults';
 import { ICON_NAMES, iconFor, type IconName } from '../lib/icons';
 import { parseAmount, toInputValue } from '../lib/money';
-import { useMoney, useStore } from '../lib/store';
+import { useMoney, useStore, useFormStore } from '../lib/store';
 import type { Goal } from '../lib/types';
 
 const GOAL_ICONS: IconName[] = ['piggy', 'target', 'plane', 'home', 'car', 'laptop', 'school', 'health', 'gift', 'baby', 'family', 'phone', 'bike', 'sprout', 'briefcase', 'invest', 'idea', 'coins'];
 
 function GoalForm({ initial, onClose }: { initial: Goal | null; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const confirm = useConfirm();
   const [name, setName] = useState(initial?.name ?? '');
@@ -24,10 +24,10 @@ function GoalForm({ initial, onClose }: { initial: Goal | null; onClose: () => v
   const [submitted, setSubmitted] = useState(false);
 
   const parsed = parseAmount(target);
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (!name.trim() || parsed === null) return;
-    dispatch({
+    if (!(await dispatch({
       type: 'goal/upsert',
       goal: {
         id: initial?.id ?? uid(),
@@ -39,7 +39,7 @@ function GoalForm({ initial, onClose }: { initial: Goal | null; onClose: () => v
         entries: initial?.entries ?? [],
         createdAt: initial?.createdAt ?? Date.now(),
       },
-    });
+    }))) return;
     toast(initial ? 'Goal saved' : 'Goal created');
     onClose();
   };
@@ -53,7 +53,7 @@ function GoalForm({ initial, onClose }: { initial: Goal | null; onClose: () => v
       danger: true,
     });
     if (!ok) return;
-    dispatch({ type: 'goal/delete', id: initial.id });
+    if (!(await dispatch({ type: 'goal/delete', id: initial.id }))) return;
     toast('Goal deleted');
     onClose();
   };
@@ -112,7 +112,7 @@ function GoalForm({ initial, onClose }: { initial: Goal | null; onClose: () => v
 }
 
 function ContributionForm({ goal, onClose }: { goal: Goal; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const fmt = useMoney();
   const status = goalStatus(goal);
@@ -123,11 +123,11 @@ function ContributionForm({ goal, onClose }: { goal: Goal; onClose: () => void }
 
   const parsed = parseAmount(amount);
   const tooMuch = mode === 'withdraw' && parsed !== null && parsed > status.saved;
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (parsed === null || tooMuch) return;
     const entry = { id: uid(), date, amount: mode === 'add' ? parsed : -parsed };
-    dispatch({ type: 'goal/entry', goalId: goal.id, entry });
+    if (!(await dispatch({ type: 'goal/entry', goalId: goal.id, entry }))) return;
     const reached = mode === 'add' && !status.done && status.saved + parsed >= goal.target;
     toast(reached ? `Goal reached: ${goal.name}!` : mode === 'add' ? `${fmt(parsed)} added to ${goal.name}` : `${fmt(parsed)} withdrawn`);
     onClose();
@@ -269,7 +269,7 @@ export default function Goals() {
                 role="button"
                 tabIndex={0}
                 onClick={() => setEditing(goal)}
-                onKeyDown={(e) => e.key === 'Enter' && setEditing(goal)}
+                onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && setEditing(goal)}
               >
                 <div className="tile-top">
                   <ChipIcon icon={goal.icon} color={goal.color} size="lg" />

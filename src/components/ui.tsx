@@ -65,7 +65,7 @@ interface ModalProps {
   footer?: ReactNode;
   size?: 'sm' | 'md';
   /** Submit handler: the body becomes a form so Enter submits. */
-  onSubmit?: () => void;
+  onSubmit?: () => void | Promise<unknown>;
 }
 
 /** Open modals, innermost last. Only the top one reacts to Escape. */
@@ -73,6 +73,8 @@ const modalStack: string[] = [];
 
 export function Modal({ title, onClose, children, footer, size = 'md', onSubmit }: ModalProps) {
   const titleId = useId();
+  const submitting = useRef(false);
+  const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -81,6 +83,12 @@ export function Modal({ title, onClose, children, footer, size = 'md', onSubmit 
     const previouslyFocused = document.activeElement as HTMLElement | null;
     modalStack.push(titleId);
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && modalStack[modalStack.length - 1] === titleId) {
+        const focusable = [...(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]') ?? [])].filter((el) => el.getClientRects().length > 0);
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      }
       // A confirm dialog opened over a form must not close the form too.
       if (e.key === 'Escape' && modalStack[modalStack.length - 1] === titleId) {
         e.stopPropagation();
@@ -127,12 +135,16 @@ export function Modal({ title, onClose, children, footer, size = 'md', onSubmit 
         {onSubmit ? (
           <form
             style={{ display: 'contents' }}
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              onSubmit();
+              if (submitting.current) return;
+              submitting.current = true;
+              setBusy(true);
+              try { await onSubmit(); } finally { submitting.current = false; setBusy(false); }
             }}
+            aria-busy={busy}
           >
-            {content}
+            <fieldset disabled={busy} style={{ display: 'contents' }}>{content}</fieldset>
           </form>
         ) : (
           content

@@ -6,10 +6,10 @@ import { budgetRows, byCategory, inMonth, monthProgress, type BudgetRow } from '
 import { addMonths, currentMonth, daysInMonth, todayISO } from '../lib/dates';
 import { parseAmount, toInputValue } from '../lib/money';
 import { href } from '../lib/router';
-import { useLedger, useLookups, useMoney, useStore } from '../lib/store';
+import { useLedger, useLookups, useMoney, useStore, useFormStore } from '../lib/store';
 
 function BudgetForm({ categoryId, onClose }: { categoryId: string | null; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const fmt = useMoney();
   const ledger = useLedger();
@@ -34,10 +34,10 @@ function BudgetForm({ categoryId, onClose }: { categoryId: string | null; onClos
   }, [cat, ledger, rollup]);
 
   const parsed = parseAmount(amount);
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (!cat || parsed === null) return;
-    dispatch({ type: 'budget/set', budget: { categoryId: cat, amount: parsed } });
+    if (!(await dispatch({ type: 'budget/set', budget: { categoryId: cat, amount: parsed } }))) return;
     toast(existing ? 'Budget updated' : 'Budget created');
     onClose();
   };
@@ -54,8 +54,8 @@ function BudgetForm({ categoryId, onClose }: { categoryId: string | null; onClos
             <button
               type="button"
               className="btn ghost danger left"
-              onClick={() => {
-                dispatch({ type: 'budget/delete', categoryId: existing.categoryId });
+              onClick={async () => {
+                if (!(await dispatch({ type: 'budget/delete', categoryId: existing.categoryId }))) return;
                 toast('Budget removed', { label: 'Undo', run: () => dispatch({ type: 'budget/set', budget: existing }) });
                 onClose();
               }}
@@ -168,7 +168,7 @@ export default function Budgets() {
 
   const daysLeft = month === currentMonth() ? daysInMonth(month) - Number(today.slice(8, 10)) + 1 : 0;
 
-  const suggestBudgets = () => {
+  const suggestBudgets = async () => {
     // One click setup: budget each regularly-used category at its 3-month average, rounded up.
     const months = [1, 2, 3].map((i) => addMonths(currentMonth(), -i));
     const sums = new Map<string, number>();
@@ -182,7 +182,7 @@ export default function Budgets() {
       if (budgeted.has(categoryId)) continue;
       const avg = sum / 3;
       const step = avg >= 1_000_000 ? 100_000 : avg >= 100_000 ? 10_000 : 1_000;
-      dispatch({ type: 'budget/set', budget: { categoryId, amount: Math.ceil(avg / step) * step } });
+      if (!(await dispatch({ type: 'budget/set', budget: { categoryId, amount: Math.ceil(avg / step) * step } }))) return;
       added++;
     }
     toast(added ? `Added ${added} budgets from your recent spending` : 'Not enough history to suggest budgets yet');

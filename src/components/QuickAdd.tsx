@@ -24,7 +24,7 @@ export function useUseTemplate() {
     }
     if (!(await guardOverdraft(t.accountId, t.type === 'income' ? t.amount : -t.amount))) return;
     const txId = uid();
-    dispatch({ type: 'template/post', id: t.id, date: todayISO(), txId });
+    if (!(await dispatch({ type: 'template/post', id: t.id, date: todayISO(), txId }))) return;
     toast(`${t.name} added`, { label: 'Undo', run: () => dispatch({ type: 'tx/delete', id: txId }) });
   };
 }

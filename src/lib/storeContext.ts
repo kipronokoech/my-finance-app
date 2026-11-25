@@ -4,8 +4,9 @@ import type { AppState } from './types';
 
 export interface StoreValue {
   state: AppState;
-  dispatch: (action: Action) => void;
-  /** False when the last write to localStorage failed (e.g. storage full or blocked). */
+  getSnapshot: () => AppState;
+  dispatch: (action: Action, expected?: AppState) => Promise<boolean>;
+  /** False when the last validated IndexedDB commit failed (e.g. storage full or blocked). */
   saveOk: boolean;
 }
 

@@ -25,7 +25,7 @@ const csvCell = (s: string) => {
   // injection), but leave plain numbers such as "-12.50" alone.
   const isNumber = /^-?\d+(\.\d+)?$/.test(s);
   const safe = /^[=+\-@\t\r]/.test(s) && !isNumber ? `'${s}` : s;
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
 export function exportCsv(state: AppState, txs: Transaction[], filename = `transactions-${todayISO()}.csv`) {

@@ -70,7 +70,8 @@ export function parseAmount(input: string): Minor | null {
   if (!/^\d*\.?\d*$/.test(s)) return null;
   const value = Number(s);
   if (!Number.isFinite(value) || value <= 0) return null;
-  return Math.round(value * 100);
+  const minor = Math.round(value * 100);
+  return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 }
 
 /** Minor units back to an editable string: 123450 -> "1234.5". */

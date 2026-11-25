@@ -6,7 +6,7 @@ import { accountBalances } from '../lib/calc';
 import { formatDate, toISODate } from '../lib/dates';
 import { fetchOnlineRates, formatRate, toBase } from '../lib/fx';
 import { allCurrencies, currencyName } from '../lib/money';
-import { useRates, useStore } from '../lib/store';
+import { useRates, useStore, useFormStore } from '../lib/store';
 import type { CurrencyRate } from '../lib/types';
 
 /** Parse a positive decimal rate; returns null when invalid. */
@@ -18,7 +18,7 @@ function parseRate(s: string): number | null {
 const show = (n: number) => String(Number(n.toPrecision(7)));
 
 function CurrencyForm({ initial, onClose }: { initial: CurrencyRate | null; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const base = state.settings.baseCurrency;
   const held = new Set([base, ...state.currencies.map((c) => c.code)]);
@@ -62,10 +62,10 @@ function CurrencyForm({ initial, onClose }: { initial: CurrencyRate | null; onCl
     }
   };
 
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (!code || !rate) return;
-    dispatch({ type: 'currency/upsert', currency: { code, rate, updatedAt: Date.now(), source } });
+    if (!(await dispatch({ type: 'currency/upsert', currency: { code, rate, updatedAt: Date.now(), source } }))) return;
     toast(initial ? `${code} rate updated` : `${code} added`);
     onClose();
   };
@@ -128,7 +128,7 @@ function CurrencyForm({ initial, onClose }: { initial: CurrencyRate | null; onCl
 }
 
 function RelabelForm({ onClose }: { onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const toast = useToast();
   const options = useMemo(allCurrencies, []);
   const [code, setCode] = useState(state.settings.baseCurrency);
@@ -137,8 +137,8 @@ function RelabelForm({ onClose }: { onClose: () => void }) {
       title="Change base currency"
       size="sm"
       onClose={onClose}
-      onSubmit={() => {
-        dispatch({ type: 'currency/relabelBase', code });
+      onSubmit={async () => {
+        if (!(await dispatch({ type: 'currency/relabelBase', code }))) return;
         toast(`Base currency is now ${code}`);
         onClose();
       }}
@@ -199,7 +199,7 @@ export default function Currencies() {
     setRefreshing(true);
     try {
       const got = await fetchOnlineRates(base, codes);
-      dispatch({ type: 'currency/rates', rates: got, source: 'online' });
+      if (!(await dispatch({ type: 'currency/rates', rates: got, source: 'online' }))) return;
       const missing = codes.filter((c) => !got.has(c));
       toast(missing.length ? `Updated ${got.size}; no rate for ${missing.join(', ')}` : `Updated ${got.size} rates`);
     } catch (err) {
@@ -220,7 +220,7 @@ export default function Currencies() {
       confirmLabel: `Switch to ${c.code}`,
     });
     if (!ok) return;
-    dispatch({ type: 'currency/setBase', code: c.code });
+    if (!(await dispatch({ type: 'currency/setBase', code: c.code }))) return;
     toast(`Base currency is now ${c.code}`);
   };
 
@@ -232,7 +232,7 @@ export default function Currencies() {
       danger: true,
     });
     if (!ok) return;
-    dispatch({ type: 'currency/delete', code: c.code });
+    if (!(await dispatch({ type: 'currency/delete', code: c.code }))) return;
     toast(`${c.code} removed`);
   };
 

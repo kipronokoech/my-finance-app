@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRightLeft, Trash2, TriangleAlert } from 'lucide-react';
 import { projectBalance, sortTransactions, type Projection } from '../lib/calc';
 import { uid } from '../lib/defaults';
 import { convert, formatRate } from '../lib/fx';
 import { parseAmount, toInputValue } from '../lib/money';
 import { navigate } from '../lib/router';
-import { newTransaction, useLookups, useMoney, useRates, useStore } from '../lib/store';
+import { newTransaction, useLookups, useMoney, useRates, useStore, useFormStore } from '../lib/store';
 import type { Template, Transaction, TxType } from '../lib/types';
 import { CategoryPicker, useCategoryLabel } from './CategoryPicker';
 import { useToast } from './feedback';
@@ -95,7 +95,7 @@ function TransactionForm({
   onClose: () => void;
   onSaveAndNew: (saved: Transaction) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const { account } = useLookups();
   const rates = useRates();
   const fmt = useMoney();
@@ -115,6 +115,7 @@ function TransactionForm({
   const [receivedTouched, setReceivedTouched] = useState(initial.toAmount !== undefined);
   const [date, setDate] = useState(initial.date);
   const [note, setNote] = useState(initial.note);
+  const saving = useRef(false);
   const [asTemplate, setAsTemplate] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -146,8 +147,8 @@ function TransactionForm({
 
   // Keep the rate a transaction was first recorded at, unless it moves to an
   // account in another currency.
-  const keepRate = !isNew && initial.accountId === accountId && initial.rate !== undefined;
-  const rate = fromCurrency === base ? undefined : keepRate ? initial.rate : rates.get(fromCurrency);
+  const keepRate = !isNew && account.get(initial.accountId)?.currency === fromCurrency && initial.rate !== undefined;
+  const rate = keepRate ? initial.rate : fromCurrency === base ? undefined : rates.get(fromCurrency);
 
   const errors = {
     amount: parsed === null ? 'Enter an amount greater than zero' : null,
@@ -210,33 +211,30 @@ function TransactionForm({
       : null;
 
   const save = async (andNew = false) => {
-    setSubmitted(true);
-    if (!valid) return;
-    if (!(await guardOverdraft(accountId, fromDelta, excludeId))) return;
-    const tx = build();
-    dispatch({ type: 'tx/upsert', tx });
-    if (asTemplate) {
-      dispatch({
-        type: 'template/upsert',
-        template: {
-          id: uid(),
-          name: tx.note || (tx.type === 'transfer' ? `Transfer to ${account.get(tx.toAccountId ?? '')?.name ?? ''}` : categoryLabel(tx.categoryId)),
-          type: tx.type,
-          amount: tx.amount,
-          accountId: tx.accountId,
-          toAccountId: tx.toAccountId,
-          categoryId: tx.categoryId,
-          note: tx.note,
-        },
-      });
-    }
-    toast(isNew ? (asTemplate ? 'Transaction added and saved as a template' : 'Transaction added') : 'Transaction updated');
-    if (andNew) onSaveAndNew(tx);
-    else onClose();
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      setSubmitted(true);
+      if (!valid) return;
+      if (!(await guardOverdraft(accountId, fromDelta, excludeId))) return;
+      const tx = build();
+      const template: Template = {
+        id: uid(),
+        name: tx.note || (tx.type === 'transfer' ? `Transfer to ${account.get(tx.toAccountId ?? '')?.name ?? ''}` : categoryLabel(tx.categoryId)),
+        type: tx.type, amount: tx.amount, accountId: tx.accountId, toAccountId: tx.toAccountId,
+        categoryId: tx.categoryId, note: tx.note,
+      };
+      if (!(await dispatch(asTemplate
+        ? { type: 'batch', actions: [{ type: 'tx/upsert', tx }, { type: 'template/upsert', template }] }
+        : { type: 'tx/upsert', tx }))) return;
+      toast(isNew ? (asTemplate ? 'Transaction added and saved as a template' : 'Transaction added') : 'Transaction updated');
+      if (andNew) onSaveAndNew(tx);
+      else onClose();
+    } finally { saving.current = false; }
   };
 
-  const remove = () => {
-    dispatch({ type: 'tx/delete', id: initial.id });
+  const remove = async () => {
+    if (!(await dispatch({ type: 'tx/delete', id: initial.id }))) return;
     onClose();
     toast('Transaction deleted', { label: 'Undo', run: () => dispatch({ type: 'tx/upsert', tx: initial }) });
   };
@@ -343,7 +341,7 @@ function TransactionForm({
           error={show(errors.account)}
           hint={<BalanceLine projection={fromProjection} currency={fromCurrency} changed={!!parsed} />}
         >
-          {accountSelect(accountId, setAccountId)}
+          {accountSelect(accountId, (value) => { setAccountId(value); setReceivedTouched(false); })}
         </Field>
         {type === 'transfer' ? (
           <Field

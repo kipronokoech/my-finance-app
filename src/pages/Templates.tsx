@@ -6,11 +6,11 @@ import { useUseTemplate } from '../components/QuickAdd';
 import { AmountInput, ChipIcon, Empty, Field, Modal, Money, PageHeader, Segmented } from '../components/ui';
 import { uid } from '../lib/defaults';
 import { parseAmount, toInputValue } from '../lib/money';
-import { useLookups, useStore } from '../lib/store';
+import { useLookups, useStore, useFormStore } from '../lib/store';
 import type { Template, TxType } from '../lib/types';
 
 function TemplateForm({ initial, onClose }: { initial: Template | null; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const { account } = useLookups();
   const toast = useToast();
   const base = state.settings.baseCurrency;
@@ -35,10 +35,10 @@ function TemplateForm({ initial, onClose }: { initial: Template | null; onClose:
   };
   const show = (e: string | null) => (submitted ? e : null);
 
-  const save = () => {
+  const save = async () => {
     setSubmitted(true);
     if (Object.values(errors).some(Boolean)) return;
-    dispatch({
+    if (!(await dispatch({
       type: 'template/upsert',
       template: {
         id: initial?.id ?? uid(),
@@ -50,7 +50,7 @@ function TemplateForm({ initial, onClose }: { initial: Template | null; onClose:
         categoryId: type === 'transfer' ? undefined : categoryId,
         note: note.trim() || name.trim(),
       },
-    });
+    }))) return;
     toast(initial ? 'Template saved' : 'Template created');
     onClose();
   };
@@ -80,8 +80,8 @@ function TemplateForm({ initial, onClose }: { initial: Template | null; onClose:
             <button
               type="button"
               className="btn ghost danger left"
-              onClick={() => {
-                dispatch({ type: 'template/delete', id: initial.id });
+              onClick={async () => {
+                if (!(await dispatch({ type: 'template/delete', id: initial.id }))) return;
                 toast('Template deleted', { label: 'Undo', run: () => dispatch({ type: 'template/upsert', template: initial }) });
                 onClose();
               }}

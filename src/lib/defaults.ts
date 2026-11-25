@@ -7,7 +7,7 @@ import type { IconName } from './icons';
  * would break it; getRandomValues works everywhere.
  */
 export function uid(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto && window.isSecureContext) {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto && (typeof window === 'undefined' || window.isSecureContext)) {
     return crypto.randomUUID();
   }
   const bytes = crypto.getRandomValues(new Uint8Array(16));

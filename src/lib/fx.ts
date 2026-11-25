@@ -41,7 +41,7 @@ export function toLedger(state: Pick<AppState, 'settings' | 'currencies' | 'acco
   const accountCurrency = new Map(state.accounts.map((a) => [a.id, a.currency]));
   return state.transactions.map((t) => {
     const currency = accountCurrency.get(t.accountId) ?? base;
-    const rate = currency === base ? 1 : (t.rate ?? rates.get(currency) ?? 1);
+    const rate = t.rate ?? rates.get(currency) ?? 1;
     return { ...t, currency, base: rate === 1 ? t.amount : Math.round(t.amount * rate) };
   });
 }
@@ -68,7 +68,7 @@ export async function fetchOnlineRates(base: string, codes: string[]): Promise<M
   const out = new Map<string, number>();
   for (const code of codes) {
     const perBase = data.rates[code]; // 1 base = perBase units of `code`
-    if (perBase && perBase > 0) out.set(code, 1 / perBase);
+    if (typeof perBase === 'number' && Number.isFinite(perBase) && perBase > 0 && Number.isFinite(1 / perBase)) out.set(code, 1 / perBase);
   }
   return out;
 }

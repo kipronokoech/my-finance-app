@@ -13,21 +13,21 @@ export default function Onboarding() {
   const [mode, setMode] = useState<'demo' | 'fresh'>('demo');
   const currencies = useMemo(allCurrencies, []);
 
-  const start = () => {
+  const start = async () => {
     const settings = { ...state.settings, name: name.trim(), baseCurrency: currency, hideDecimals: prefersWholeUnits(currency), onboarded: true };
     if (mode === 'demo') {
-      dispatch({ type: 'state/replace', state: buildDemoState(settings) });
+      if (!(await dispatch({ type: 'state/replace', state: buildDemoState(settings) }))) return;
       return;
     }
     const fresh = emptyState();
-    dispatch({
+    if (!(await dispatch({
       type: 'state/replace',
       state: {
         ...fresh,
         settings,
         accounts: [{ id: uid(), name: 'Cash', type: 'cash', currency, openingBalance: 0, color: 3, archived: false, createdAt: Date.now() }],
       },
-    });
+    }))) return;
   };
 
   return (

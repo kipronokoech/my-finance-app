@@ -37,12 +37,12 @@ Keyboard: press `N` anywhere to add a transaction; `Enter` saves; `Esc` closes.
 
 ## Your data
 
-- Stored in `localStorage` under the key `my-wallet:v1`. Nothing about your money leaves the device.
+- Stored atomically in IndexedDB (`my-wallet`, store `wallet`). Legacy `my-wallet:v1` localStorage data is read on first use and preserved as a recovery copy. Nothing about your money leaves the device.
 - The only network request is the optional "Update rates online" / "Use today's rate" button, which sends just your base currency code to ExchangeRate-API's free endpoint.
 - Older saved data and backups are upgraded automatically when loaded (schema version 1 to 2).
 - Clearing site data in your browser deletes it. **Export a backup from Settings regularly.**
 - Data is per browser: a phone and a laptop each have their own copy. Use backup/restore to move it.
-- Several open tabs stay in sync.
+- Updated tabs stay in sync through atomic transactions and BroadcastChannel. Stale overlapping edits are rejected. Close older app tabs during the upgrade; do not downgrade without exporting a current backup.
 
 ## Project layout
 
@@ -53,7 +53,11 @@ src/
     calc.ts       balances, totals, time buckets, budgets, goals: pure functions
     fx.ts         exchange rates, conversion, the base-currency ledger
     health.ts     the three health scores and their thresholds
-    store.tsx     reducer, persistence, validation of loaded/imported data
+    store.tsx     React hooks and form snapshot handling
+    reducer.ts    wallet commands
+    validation.ts field and reference validation, legacy migration
+    indexedDbRepository.ts atomic durable commits across tabs
+    persistence.tsx recovery, loading and save feedback
     dates.ts      local-date helpers (never parses YYYY-MM-DD as UTC)
     money.ts      formatting and parsing of amounts
     seed.ts       deterministic sample data
@@ -77,7 +81,18 @@ src/
 ## Known limitations and next steps
 
 - No bank or mobile-money statement import yet. A CSV importer with column mapping would be the most valuable next feature.
-- No cloud sync. If you want the same data on phone and laptop, the next step would be optional encrypted sync, or a native wrapper.
+- No cloud sync. Browser wallets remain device-local.
 - Recurring items are confirmed manually rather than posted automatically, by design, so nothing appears in your history that you did not see.
-- Backups are validated for shape, not field by field; only restore files exported from this app.
+- Backups are validated field by field and checked for duplicate IDs, broken references, invalid dates, unsafe amounts and rates before replacing data. Corrupt stored data opens recovery rather than resetting the wallet.
 - The JS bundle is about 220 KB gzipped, mostly the charting library. Fine for a personal app; route-level code splitting would trim it if needed.
+
+## Verification
+
+```bash
+npm test                         # domain, validation and persistence regression tests
+npx playwright install chromium webkit
+npm run test:e2e                  # desktop Chromium and phone-size WebKit workflows
+npm run build                    # strict type check and production build
+```
+
+Tests use synthetic wallets and isolated browser contexts. See [verification results](docs/TEST_REPORT.md). GitHub Actions runs the build and both test suites on every push.

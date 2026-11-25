@@ -3,7 +3,7 @@ import { projectBalance } from '../lib/calc';
 import { advanceDate, formatDate, formatDue, todayISO } from '../lib/dates';
 import { uid } from '../lib/defaults';
 import { parseAmount, toInputValue } from '../lib/money';
-import { useLookups, useMoney, useStore } from '../lib/store';
+import { useLookups, useMoney, useStore, useFormStore } from '../lib/store';
 import type { Recurring } from '../lib/types';
 import { useToast } from './feedback';
 import { useOverdraftGuard } from './overdraft';
@@ -16,20 +16,21 @@ import { AmountInput, Field, Modal } from './ui';
 export function useBillActions() {
   const { dispatch } = useStore();
   const toast = useToast();
-  const undo = (item: Recurring) => ({ label: 'Undo', run: () => dispatch({ type: 'recurring/restore', item }) });
+  const undo = (item: Recurring, expectedItem: Recurring | null) => ({ label: 'Undo', run: () => dispatch({ type: 'recurring/restore', item, expectedItem }) });
   return {
-    skip(item: Recurring) {
-      dispatch({ type: 'recurring/skip', id: item.id });
+    async skip(item: Recurring) {
+      if (!(await dispatch({ type: 'recurring/skip', id: item.id }))) return;
       const next = advanceDate(item.nextDate, item.frequency, item.anchorDay);
-      toast(`${item.name} skipped; next due ${formatDate(next)}`, undo(item));
+      toast(`${item.name} skipped; next due ${formatDate(next)}`, undo(item, { ...item, nextDate: next }));
     },
-    togglePause(item: Recurring) {
-      dispatch({ type: 'recurring/upsert', item: { ...item, active: !item.active } });
-      toast(item.active ? `${item.name} paused` : `${item.name} resumed`, undo(item));
+    async togglePause(item: Recurring) {
+      if (!(await dispatch({ type: 'recurring/upsert', item: { ...item, active: !item.active } }))) return;
+      toast(item.active ? `${item.name} paused` : `${item.name} resumed`, undo(item, { ...item, active: !item.active }));
     },
-    remove(item: Recurring) {
-      dispatch({ type: 'recurring/delete', id: item.id });
-      toast(`${item.name} deleted`, undo(item));
+    async remove(item: Recurring) {
+      if (!(await dispatch({ type: 'recurring/delete', id: item.id }))) return;
+      toast(`${item.name} deleted`, undo(item, null));
+      return true;
     },
   };
 }
@@ -40,7 +41,7 @@ export function useBillActions() {
  * the same twice). Recording can be undone from the toast.
  */
 export function PayBillDialog({ item, onClose }: { item: Recurring; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useFormStore();
   const { account } = useLookups();
   const fmt = useMoney();
   const toast = useToast();
@@ -66,10 +67,10 @@ export function PayBillDialog({ item, onClose }: { item: Recurring; onClose: () 
     if (!parsed || !accountId || !date) return;
     if (!isIncome && !(await guardOverdraft(accountId, -parsed))) return;
     const txId = uid();
-    dispatch({ type: 'recurring/post', id: item.id, date, txId, amount: parsed, accountId });
+    if (!(await dispatch({ type: 'recurring/post', id: item.id, date, txId, amount: parsed, accountId }))) return;
     toast(`${item.name} recorded for ${formatDate(date)}`, {
       label: 'Undo',
-      run: () => dispatch({ type: 'recurring/restore', item, removeTxId: txId }),
+      run: () => dispatch({ type: 'recurring/restore', item, removeTxId: txId, expectedItem: { ...item, nextDate: nextDue } }),
     });
     onClose();
   };
