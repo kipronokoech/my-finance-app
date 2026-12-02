@@ -68,7 +68,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       <h1>Your saved wallet needs attention</h1>
       <p role="alert">{error?.message}</p>
       <p>Your saved data has not been changed. Download the original data for recovery, then retry after correcting the storage problem.</p>
-      {raw !== null && <button className="btn" onClick={() => downloadFile('wallet-recovery.json', raw!, 'application/json')}>Download original data</button>}
+      {raw !== null && <button className="btn" onClick={() => void downloadFile('wallet-recovery.json', raw!, 'application/json')}>Download original data</button>}
       <button className="btn" onClick={() => location.reload()}>Retry loading</button>
     </main>
   );

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isNativeApp } from './native';
 
 // Installable-app plumbing: service worker registration, "new version" detection
 // and the browser's install prompt, exposed to React as a tiny external store.
@@ -16,10 +17,6 @@ interface PwaState {
   /** Running as an installed app (home-screen icon). */
   installed: boolean;
 }
-
-/** Running inside the Android APK (Capacitor), where the app files ship inside the package. */
-export const isNativeApp = () =>
-  typeof window !== 'undefined' && !!(window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
 
 let state: PwaState = {
   updateReady: false,
@@ -68,8 +65,14 @@ export const isIos = () =>
   (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 export function registerPwa() {
-  // The APK already contains every file and updates by reinstalling, so no offline worker.
-  if (isNativeApp()) return;
+  if (isNativeApp()) {
+    // The APK ships every file and updates by installing a new APK. A service worker would
+    // keep serving the previous version's cached files after an update, so never register
+    // one, and remove any an earlier build may have left behind.
+    navigator.serviceWorker?.getRegistrations().then((regs) => regs.forEach((r) => r.unregister())).catch(() => {});
+    globalThis.caches?.keys().then((keys) => keys.filter((k) => k.startsWith('my-wallet-')).forEach((k) => caches.delete(k))).catch(() => {});
+    return;
+  }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); // keep it for our own Install button instead of the browser's mini-bar
     installEvent = e as InstallPromptEvent;

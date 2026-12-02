@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, Plus, Receipt, Search, X } from 'lucide-react';
 import { CategoryOptions } from '../components/CategoryPicker';
+import { useToast } from '../components/feedback';
 import { GroupedTransactions } from '../components/TransactionList';
 import { useTxEditor } from '../components/TxEditor';
 import { Empty, Money, MonthSwitcher, PageHeader, Segmented } from '../components/ui';
@@ -19,6 +20,7 @@ export default function Transactions() {
   const ledger = useLedger();
   const { params } = useRoute();
   const openTx = useTxEditor();
+  const toast = useToast();
 
   // Deep links (from the dashboard, accounts, budgets) pre-set the filters.
   // A month in the link pins that month; an account or category alone means "all of its history".
@@ -70,7 +72,7 @@ export default function Transactions() {
         subtitle={`${filtered.length} ${filtered.length === 1 ? 'transaction' : 'transactions'}`}
         actions={
           <>
-            <button type="button" className="btn" onClick={() => exportCsv(state, filtered)} disabled={!filtered.length}>
+            <button type="button" className="btn" onClick={() => void exportCsv(state, filtered).catch((e) => toast(`Export failed: ${e instanceof Error ? e.message : e}`))} disabled={!filtered.length}>
               <Download size={16} /> Export CSV
             </button>
             <button type="button" className="btn primary" onClick={() => openTx()}>

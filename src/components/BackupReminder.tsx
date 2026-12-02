@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { backupDue, snooze, snoozed } from '../lib/backup';
 import { exportBackup } from '../lib/io';
+import { isNativeApp } from '../lib/native';
 import { useStore } from '../lib/store';
 import { useToast } from './feedback';
 
@@ -13,8 +14,14 @@ export function useExportBackup() {
     // The file records its own export time, so restoring it does not bring the reminder back.
     const snapshot = getSnapshot();
     const lastBackupAt = Date.now();
-    exportBackup({ ...snapshot, settings: { ...snapshot.settings, lastBackupAt } });
-    if (await dispatch({ type: 'settings/update', patch: { lastBackupAt } })) toast('Backup downloaded');
+    try {
+      // Only a backup the user actually saved or sent counts; closing the share sheet does not.
+      if (!(await exportBackup({ ...snapshot, settings: { ...snapshot.settings, lastBackupAt } }))) return;
+    } catch (err) {
+      toast(err instanceof Error ? `Backup failed: ${err.message}` : 'Backup failed');
+      return;
+    }
+    if (await dispatch({ type: 'settings/update', patch: { lastBackupAt } })) toast(isNativeApp() ? 'Backup saved' : 'Backup downloaded');
   };
 }
 
@@ -31,8 +38,8 @@ export function BackupReminder() {
       <span style={{ flex: 1 }}>
         {due.never ? (
           <>
-            <strong>You haven't backed up yet.</strong> Your wallet lives only in this browser; a backup file lets you restore it if
-            the browser data is cleared or the device is lost.
+            <strong>You haven't backed up yet.</strong> Your wallet lives only {isNativeApp() ? 'in this app' : 'in this browser'}; a backup file lets you restore it if
+            {isNativeApp() ? 'the app is uninstalled' : 'the browser data is cleared'} or the device is lost.
           </>
         ) : (
           <>

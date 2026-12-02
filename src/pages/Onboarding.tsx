@@ -3,6 +3,7 @@ import { ShieldCheck, Sparkles, Wallet } from 'lucide-react';
 import { ChipIcon, Field } from '../components/ui';
 import { emptyState, uid } from '../lib/defaults';
 import { allCurrencies, currencyName, guessCurrency, prefersWholeUnits } from '../lib/money';
+import { isNativeApp } from '../lib/native';
 import { buildDemoState } from '../lib/seed';
 import { useStore } from '../lib/store';
 
@@ -93,7 +94,7 @@ export default function Onboarding() {
 
         <p className="row muted" style={{ fontSize: 12.5, gap: 8 }}>
           <ShieldCheck size={16} style={{ flex: 'none' }} />
-          No sign-up, no servers. Your data is saved in this browser only, so export a backup from Settings now and then.
+          No sign-up, no servers. Your data is saved {isNativeApp() ? 'on this phone' : 'in this browser'} only, so export a backup from Settings now and then.
         </p>
       </form>
     </div>

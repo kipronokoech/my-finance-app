@@ -1,0 +1,6 @@
+{
+  "appId": "local.mywallet.app",
+  "appName": "My Wallet",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false }
+}

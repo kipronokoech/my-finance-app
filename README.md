@@ -44,6 +44,26 @@ Then open the site on the phone. In Chrome on Android use Settings > Install (or
 
 Keyboard: press `N` anywhere to add a transaction; `Enter` saves; `Esc` closes.
 
+## Android app (APK)
+
+The same app packaged as an Android APK with Capacitor (`android/`). Everything ships inside the APK, so it works offline from the first launch. Backups and CSV exports open Android's share sheet (Drive, Files, email); restore uses Android's file picker. The Back button closes forms and menus first, then steps back a screen.
+
+**One-time: create your signing key.** Android only installs an update signed with the same key as the installed app, and uninstalling wipes the wallet. So keep this key and its password safe (back the file up, password in a password manager); losing either means future versions can't update the app. It asks you for a password:
+
+```bash
+mkdir -p ~/.android-keys && keytool -genkeypair -v -keystore ~/.android-keys/my-wallet-release.jks -alias my-wallet -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=My Wallet"
+```
+
+**Build and sign a release** (needs Java 21 and the Android SDK; `scripts/android.sh` picks Homebrew's `openjdk@21` automatically). It asks for the key's password and writes `releases/my-wallet-<version>.apk`:
+
+```bash
+npm run apk:release
+```
+
+Before each new release, raise `version` in `package.json` (for example 1.0.0 to 1.0.1); the APK's version comes from it, and Android refuses an update whose version is not higher. For testing, `npm run apk:debug` builds a debug-signed APK.
+
+**Install on the phone:** copy the APK over (USB, Drive or email), open it, and allow installing from that source when Android asks. Data in the APK is separate from the website and from the installed web app; use backup and restore to move it.
+
 ## Your data
 
 - Stored atomically in IndexedDB (`my-wallet`, store `wallet`). Legacy `my-wallet:v1` localStorage data is read on first use and preserved as a recovery copy. Nothing about your money leaves the device.

@@ -5,3 +5,5 @@ dist
 work/
 test-results/
 playwright-report/
+releases/
+android/local.properties

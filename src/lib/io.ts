@@ -1,10 +1,15 @@
 import { sortTransactions } from './calc';
 import { todayISO } from './dates';
 import { buildRates, toLedger } from './fx';
+import { isNativeApp, shareFileNatively } from './native';
 import type { AppState, Transaction } from './types';
 
-/** Trigger a browser download of in-memory content. */
-export function downloadFile(filename: string, content: string, mime: string) {
+/**
+ * Give the user a generated file: a normal download on the web, the share
+ * sheet inside the APK. Resolves false only when the user backs out.
+ */
+export async function downloadFile(filename: string, content: string, mime: string): Promise<boolean> {
+  if (isNativeApp()) return shareFileNatively(filename, content);
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -14,10 +19,11 @@ export function downloadFile(filename: string, content: string, mime: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 
-export function exportBackup(state: AppState) {
-  downloadFile(`wallet-backup-${todayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
+export function exportBackup(state: AppState): Promise<boolean> {
+  return downloadFile(`wallet-backup-${todayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
 }
 
 const csvCell = (s: string) => {
@@ -28,7 +34,7 @@ const csvCell = (s: string) => {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
-export function exportCsv(state: AppState, txs: Transaction[], filename = `transactions-${todayISO()}.csv`) {
+export function exportCsv(state: AppState, txs: Transaction[], filename = `transactions-${todayISO()}.csv`): Promise<boolean> {
   const base = state.settings.baseCurrency;
   const ledger = new Map(toLedger(state, buildRates(state)).map((t) => [t.id, t]));
   const cat = new Map(state.categories.map((c) => [c.id, c]));
@@ -54,5 +60,5 @@ export function exportCsv(state: AppState, txs: Transaction[], filename = `trans
     ];
   });
   const csv = [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
-  downloadFile(filename, '\uFEFF' + csv, 'text/csv;charset=utf-8');
+  return downloadFile(filename, '\uFEFF' + csv, 'text/csv;charset=utf-8');
 }

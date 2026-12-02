@@ -7,6 +7,7 @@ import { ICON_NAMES, iconFor, type IconName } from '../lib/icons';
 import { exportCsv } from '../lib/io';
 import { formatDate, toISODate } from '../lib/dates';
 import { install, isIos, usePwa } from '../lib/pwa';
+import { isNativeApp } from '../lib/native';
 import { useExportBackup } from '../components/BackupReminder';
 import { currencyName } from '../lib/money';
 import { navigate } from '../lib/router';
@@ -206,7 +207,7 @@ export default function Settings() {
   const eraseAll = async () => {
     const ok = await confirm({
       title: 'Erase everything?',
-      message: 'All accounts, transactions, budgets, goals and settings will be permanently deleted from this browser. This cannot be undone.',
+      message: 'All accounts, transactions, budgets, goals and settings will be permanently deleted from this ' + (isNativeApp() ? 'app' : 'browser') + '. This cannot be undone.',
       confirmLabel: 'Erase everything',
       danger: true,
     });
@@ -258,6 +259,7 @@ export default function Settings() {
             </Row>
           </section>
 
+          {!isNativeApp() && (
           <section className="card">
             <h2 className="card-title">App</h2>
             <Row
@@ -281,12 +283,13 @@ export default function Settings() {
               ) : null}
             </Row>
           </section>
+          )}
 
           <section className="card">
             <h2 className="card-title">Your data</h2>
             <p className="card-subtitle" style={{ marginBottom: 6 }}>
-              Everything is stored in this browser only ({state.transactions.length} transactions, about {sizeKb} KB). Nothing is sent anywhere.
-              Clearing your browser data deletes it, so export a backup regularly.
+              Everything is stored {isNativeApp() ? 'in this app' : 'in this browser'} only ({state.transactions.length} transactions, about {sizeKb} KB). Nothing is sent anywhere.
+              {isNativeApp() ? 'Uninstalling the app deletes it' : 'Clearing your browser data deletes it'}, so export a backup regularly.
             </p>
             <Row title="Export backup" desc={`A JSON file you can restore later or on another device. ${lastBackup}`}>
               <button type="button" className="btn" onClick={exportNow}>
@@ -323,7 +326,7 @@ export default function Settings() {
               />
             </Row>
             <Row title="Export transactions" desc="All transactions as a spreadsheet-friendly CSV.">
-              <button type="button" className="btn" onClick={() => exportCsv(state, state.transactions)} disabled={!state.transactions.length}>
+              <button type="button" className="btn" onClick={() => void exportCsv(state, state.transactions).catch((e) => toast(`Export failed: ${e instanceof Error ? e.message : e}`))} disabled={!state.transactions.length}>
                 <FileSpreadsheet size={16} /> CSV
               </button>
             </Row>
