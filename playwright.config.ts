@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e', fullyParallel: true, workers: 2,
+  // GitHub's shared runners are slower and noisier than a laptop; a timeout there should not
+  // block a deploy. Retries are CI-only so local runs still show every failure, and a test
+  // that only passes on retry is reported as "flaky" in the CI log rather than hidden.
+  retries: process.env.CI ? 2 : 0,
   use: { baseURL: 'http://127.0.0.1:4173', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

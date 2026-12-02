@@ -6,7 +6,7 @@ State at the time of writing: web app on `main` at `3e1bf92` with multi-currency
 
 ## 1. Installable phone app (PWA)
 
-**Status (2 December 2026): built; hosting not switched on.** Manifest and PNG icons (`scripts/make-icons.mjs`), offline service worker generated at build (`src/sw-template.js`, plugin in `vite.config.ts`), "new version ready" banner, Install row in Settings, 16 px fields on touch screens, safe-area padding. Browser tests on the production build cover offline load and the update prompt. Deploy workflow `.github/workflows/deploy.yml` runs only when the repository variable `DEPLOY_PAGES` is `true`; the repository is private, so Pages needs a paid plan or a public repository. Still to do: install on a real Android phone once hosted.
+**Status (2 December 2026): built and live at https://kipronokoech.github.io/my-finance-app/** (repository made public; Pages deploys from Actions after tests pass). Manifest and PNG icons (`scripts/make-icons.mjs`), offline service worker generated at build (`src/sw-template.js`, plugin in `vite.config.ts`), "new version ready" banner, Install row in Settings, 16 px fields on touch screens, safe-area padding. Browser tests on the production build cover offline load and the update prompt. Deploy workflow `.github/workflows/deploy.yml` runs when the repository variable `DEPLOY_PAGES` is `true` (set). Browser tests retry up to twice on CI only. Still to do: install on a real Android phone.
 
 **Why:** gets the wallet onto the phone with every existing feature, without rebuilding the app in Kotlin (the native attempt stalled for that reason).
 
