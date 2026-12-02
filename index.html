@@ -5,16 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#2a78d6" />
     <meta name="description" content="A private, local-first personal finance app." />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Wallet" />
     <title>My Wallet</title>
     <script>
       // Apply the saved theme before first paint so there is no light/dark flash.
       (function () {
+        // The wallet itself lives in IndexedDB (async), so the theme is mirrored to localStorage.
         var theme = 'system';
         try {
-          var raw = localStorage.getItem('my-wallet:v1');
-          if (raw) theme = JSON.parse(raw).settings.theme || 'system';
+          theme = localStorage.getItem('my-wallet:theme') || theme;
         } catch (e) {}
         if (theme === 'system') {
           theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

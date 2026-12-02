@@ -149,6 +149,10 @@ export interface Settings {
   /** Blur all amounts on screen, for using the app in public. */
   privacy: boolean;
   onboarded: boolean;
+  /** When a backup file was last exported (ms since epoch). */
+  lastBackupAt?: number;
+  /** Remind to export a backup after this many days; 0 turns reminders off. */
+  backupReminderDays: number;
 }
 
 export interface AppState {

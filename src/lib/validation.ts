@@ -33,6 +33,8 @@ export function normaliseState(raw: unknown): AppState {
   const settings = { ...defaults.settings, ...saved, baseCurrency: saved.baseCurrency ?? saved.currency ?? defaults.settings.baseCurrency };
   requireValue(text(settings.name) && currency(settings.baseCurrency) && oneOf(settings.theme, ['system', 'light', 'dark']), 'settings');
   for (const key of ['hideDecimals', 'privacy', 'onboarded'] as const) requireValue(typeof settings[key] === 'boolean', `settings.${key}`);
+  requireValue(settings.lastBackupAt === undefined || timestamp(settings.lastBackupAt), 'settings.lastBackupAt');
+  requireValue(Number.isInteger(settings.backupReminderDays) && settings.backupReminderDays >= 0 && settings.backupReminderDays <= 365, 'settings.backupReminderDays');
   const arrays = ['accounts', 'categories', 'transactions', 'currencies', 'templates', 'budgets', 'goals', 'recurring'] as const;
   const normalized: Record<string, unknown> = { version: 2, settings };
   for (const key of arrays) {

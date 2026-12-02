@@ -4,7 +4,10 @@ import { useConfirm, useToast } from '../components/feedback';
 import { ChipIcon, ColorPicker, Field, Modal, PageHeader, Segmented, Switch } from '../components/ui';
 import { emptyState, uid } from '../lib/defaults';
 import { ICON_NAMES, iconFor, type IconName } from '../lib/icons';
-import { exportBackup, exportCsv } from '../lib/io';
+import { exportCsv } from '../lib/io';
+import { formatDate, toISODate } from '../lib/dates';
+import { install, isIos, usePwa } from '../lib/pwa';
+import { useExportBackup } from '../components/BackupReminder';
 import { currencyName } from '../lib/money';
 import { navigate } from '../lib/router';
 import { buildDemoState } from '../lib/seed';
@@ -158,6 +161,11 @@ export default function Settings() {
   const [editingCat, setEditingCat] = useState<{ cat: Category | null; parentId?: string } | null>(null);
 
   const update = (patch: Partial<typeof settings>) => dispatch({ type: 'settings/update', patch });
+  const exportNow = useExportBackup();
+  const pwa = usePwa();
+  const lastBackup = settings.lastBackupAt
+    ? `Last backup ${formatDate(toISODate(new Date(settings.lastBackupAt)))} (${Math.floor((Date.now() - settings.lastBackupAt) / 86_400_000)} days ago).`
+    : 'No backup downloaded yet.';
   const sizeKb = useMemo(() => Math.round(new Blob([JSON.stringify(state)]).size / 1024), [state]);
   const usage = useMemo(() => {
     const m = new Map<string, number>();
@@ -251,15 +259,52 @@ export default function Settings() {
           </section>
 
           <section className="card">
+            <h2 className="card-title">App</h2>
+            <Row
+              title="Install on this device"
+              desc={
+                pwa.installed
+                  ? 'Installed. It opens from your home screen or app list and works offline.'
+                  : pwa.canInstall
+                    ? 'Adds My Wallet to your home screen or app list. It then opens full screen and works offline.'
+                    : isIos()
+                      ? 'In Safari, tap Share, then Add to Home Screen.'
+                      : "Use your browser's menu and choose Install app or Add to Home screen. Chrome and Edge support this."
+              }
+            >
+              {pwa.installed ? (
+                <span className="badge good">Installed</span>
+              ) : pwa.canInstall ? (
+                <button type="button" className="btn primary" onClick={() => void install()}>
+                  <Download size={16} /> Install
+                </button>
+              ) : null}
+            </Row>
+          </section>
+
+          <section className="card">
             <h2 className="card-title">Your data</h2>
             <p className="card-subtitle" style={{ marginBottom: 6 }}>
               Everything is stored in this browser only ({state.transactions.length} transactions, about {sizeKb} KB). Nothing is sent anywhere.
               Clearing your browser data deletes it, so export a backup regularly.
             </p>
-            <Row title="Export backup" desc="A JSON file you can restore later or on another device.">
-              <button type="button" className="btn" onClick={() => exportBackup(state)}>
+            <Row title="Export backup" desc={`A JSON file you can restore later or on another device. ${lastBackup}`}>
+              <button type="button" className="btn" onClick={exportNow}>
                 <Download size={16} /> Export
               </button>
+            </Row>
+            <Row title="Backup reminder" desc="Shown on the overview when the last backup is older than this.">
+              <select
+                className="select"
+                value={settings.backupReminderDays}
+                onChange={(e) => update({ backupReminderDays: Number(e.target.value) })}
+                aria-label="Backup reminder"
+              >
+                <option value={7}>Every week</option>
+                <option value={14}>Every 2 weeks</option>
+                <option value={30}>Every month</option>
+                <option value={0}>Off</option>
+              </select>
             </Row>
             <Row title="Restore backup" desc="Replace all data with a backup file.">
               <button type="button" className="btn" onClick={() => fileRef.current?.click()}>

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 const key = 'my-wallet:v1';
 async function data(page: Page) { return page.evaluate(() => new Promise<any>((resolve, reject) => {
@@ -72,11 +73,14 @@ test('all sample-data screens render and fit the viewport', async ({ page }) => 
 
 test('backup export, valid restore and malformed restore leave data intact', async ({ page }) => {
   await start(page, true); await route(page, 'settings');
-  const original = await data(page);
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const download = await downloaded; const path = await download.path();
   expect(path).toBeTruthy();
+  // Exporting records the backup time, both in the wallet and inside the file itself.
+  await expect.poll(async () => (await data(page)).settings.lastBackupAt).toBeGreaterThan(0);
+  const original = await data(page);
+  expect(JSON.parse(readFileSync(path!, 'utf8')).settings.lastBackupAt).toBe(original.settings.lastBackupAt);
   await page.locator('input[type=file]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...original, transactions: [{ ...original.transactions[0], amount: -1 }] })) });
   await expect(page.getByText('Restore this backup?', { exact: true })).toHaveCount(0);
   expect(await data(page)).toEqual(original);

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, Check, CircleAlert, Gauge, Plus, Receipt, Target, TriangleAlert, Wallet, Zap } from 'lucide-react';
 import { ColumnChart, Legend, TrendChart } from '../components/charts';
 import { CategoryBars } from '../components/CategoryBars';
+import { BackupReminder } from '../components/BackupReminder';
 import { PayBillDialog } from '../components/Bills';
 import { HealthGauges } from '../components/HealthGauges';
 import { TemplateButton } from '../components/QuickAdd';
@@ -79,6 +80,8 @@ export default function Dashboard() {
           <p className="page-subtitle">Here is where you stand for {formatMonth(month)}.</p>
         </div>
       </header>
+
+      <BackupReminder />
 
       <section className="card" style={{ marginBottom: 16 }} aria-label="Financial health">
         <HealthGauges />

@@ -105,6 +105,7 @@ export function defaultSettings(): Settings {
     hideDecimals: false,
     privacy: false,
     onboarded: false,
+    backupReminderDays: 14,
   };
 }
 

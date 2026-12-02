@@ -18,6 +18,15 @@ npm run preview    # serve the production build locally
 
 The build is a plain static site. Host `dist/` anywhere (or open it from any static file server); routing uses the URL hash, so no server rewrites are needed.
 
+## Install on a phone
+
+The production build is an installable app (PWA) that works offline. It needs to be served over HTTPS, so host it first:
+
+- **GitHub Pages:** in the repository's Settings > Pages choose "GitHub Actions" as the source, then add the repository variable `DEPLOY_PAGES` = `true` (Settings > Secrets and variables > Actions > Variables). `.github/workflows/deploy.yml` then publishes every commit on `main` whose tests pass. Pages on a private repository needs a paid GitHub plan.
+- Any other static host (Netlify, Cloudflare Pages) also works: build command `npm run build`, output folder `dist`.
+
+Then open the site on the phone. In Chrome on Android use Settings > Install (or the browser menu > Install app); on iPhone use Safari's Share > Add to Home Screen. A new deployment shows a "new version is ready" banner; it only switches when you press Reload. App icons are generated with `node scripts/make-icons.mjs`.
+
 ## What it does
 
 | Area | Highlights |
@@ -40,7 +49,7 @@ Keyboard: press `N` anywhere to add a transaction; `Enter` saves; `Esc` closes.
 - Stored atomically in IndexedDB (`my-wallet`, store `wallet`). Legacy `my-wallet:v1` localStorage data is read on first use and preserved as a recovery copy. Nothing about your money leaves the device.
 - The only network request is the optional "Update rates online" / "Use today's rate" button, which sends just your base currency code to ExchangeRate-API's free endpoint.
 - Older saved data and backups are upgraded automatically when loaded (schema version 1 to 2).
-- Clearing site data in your browser deletes it. **Export a backup from Settings regularly.**
+- Clearing site data in your browser deletes it. **Export a backup from Settings regularly**; the overview reminds you (every 2 weeks by default, adjustable or off in Settings).
 - Data is per browser: a phone and a laptop each have their own copy. Use backup/restore to move it.
 - Updated tabs stay in sync through atomic transactions and BroadcastChannel. Stale overlapping edits are rejected. Close older app tabs during the upgrade; do not downgrade without exporting a current backup.
 

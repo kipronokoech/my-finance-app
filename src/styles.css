@@ -2302,3 +2302,46 @@ button.bar-row {
     margin-left: auto;
   }
 }
+
+/* ==========================================================================
+   Installed app: update banner, safe areas, touch inputs
+   ========================================================================== */
+
+.update-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 540;
+  box-shadow: var(--shadow-lg);
+  max-width: calc(100vw - 32px);
+}
+
+@media (max-width: 1023px) {
+  .mobile-topbar {
+    padding-top: calc(12px + env(safe-area-inset-top));
+  }
+}
+
+/* iOS zooms into any focused field under 16px; keep fields at 16px on touch screens. */
+@media (pointer: coarse) {
+  .input,
+  .select,
+  .menu-pop button {
+    font-size: 16px;
+  }
+}
+
+.backup-reminder {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
