@@ -143,7 +143,9 @@ export function statementItems(opts: StatementOptions): TextItem[] {
     onPage = 0;
   };
   for (const row of opts.rows) {
-    if (onPage >= (page === 1 ? firstPageRows : (opts.rowsPerPage ?? 22))) newPage();
+    const full = onPage >= (page === 1 ? firstPageRows : (opts.rowsPerPage ?? 22));
+    // Like the real statement, a row (unless told to split) never runs into the footer at y 730.
+    if (full || (row.breakAfterLine === undefined && y + 6 * (row.lines.length - 1) > 720)) newPage();
     put(page, COL.receipt, y, row.receipt);
     put(page, COL.time, y, row.time);
     put(page, COL.status, y, row.status);

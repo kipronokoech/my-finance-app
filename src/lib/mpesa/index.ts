@@ -38,6 +38,7 @@ export async function parseStatement(data: Uint8Array, password = '', pdfjs?: Pd
 
 export { PdfReadError, type PdfErrorReason, type TextItem } from './pdf';
 export { lineKey, mergeStatements } from './dedupe';
-export { classify, counterparty, payeeKey, type Counterparty, type MpesaKind, type MpesaTx } from './classify';
+export { classify, counterparty, KIND_LABEL, payeeKey, type Counterparty, type MpesaKind, type MpesaTx } from './classify';
+export { summarise, type KindTotal, type PayeeTotal, type StatementSummary } from './summary';
 export type { StatementTx, SummaryLine } from './parse';
 export type { Reconciliation } from './reconcile';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, counterparty, lineKey, mergeStatements, parseStatementText, payeeKey, type MpesaTx } from '../../src/lib/mpesa';
+import { classify, counterparty, lineKey, mergeStatements, parseStatementText, payeeKey, summarise, type MpesaTx } from '../../src/lib/mpesa';
 import { readLayout } from '../../src/lib/mpesa/layout';
 import { maskText } from '../../src/lib/mpesa/mask';
 import { parseStatementAmount, parseStatementDate } from '../../src/lib/mpesa/parse';
@@ -133,6 +133,14 @@ describe('layout', () => {
     expect(s.problems).toEqual([{ page: 1, message: 'Line not understood', text: 'Unexpected' }]);
   });
 
+  it('reports a transaction printed outside the table instead of dropping it', () => {
+    const items = statementItems({ rows: ledger(100, [{ time: at(3), amount: -10, details: 'Airtime Purchase' }]) });
+    items.push({ page: 1, x: 38, y: 800, width: 40, str: 'TK99999999' }, { page: 1, x: 108, y: 800, width: 64, str: at(4) });
+    const s = parseStatementText(items);
+    expect(s.transactions).toHaveLength(1);
+    expect(s.problems.map((p) => p.message)).toEqual(['Transaction outside the table']);
+  });
+
   it('reports an amount it cannot read', () => {
     const rows = ledger(100, [{ time: at(3), amount: -10, details: 'Airtime Purchase' }]);
     rows[0].balance = '9O.00';
@@ -250,6 +258,36 @@ describe('overlapping statements', () => {
     ]);
     const s = parse(rows).transactions;
     expect(mergeStatements([s, s]).transactions).toHaveLength(2);
+  });
+});
+
+describe('summary', () => {
+  it('totals money in and out, fees, Fuliza and payees', () => {
+    const entries = [
+      ...month(),
+      { time: at(20, 14), amount: 470, details: 'OverDraft of Credit Party' },
+      { time: at(20, 14), amount: -500, details: 'Merchant Payment Fuliza M-Pesa Online to 5123456 - CORNER SHOP LTD' },
+      { time: at(21, 9), amount: -475.5, details: 'OD Loan Repayment to 232323 - M-PESA Overdraw' },
+    ];
+    const s = summarise(parse(ledger(1000, entries)).transactions);
+    expect(s.paidIn).toBe(5287000);
+    expect(s.withdrawn).toBe(1098000 + 50000 + 47550);
+    expect(s.fees).toBe(2300 + 6700);
+    expect(s.fuliza).toEqual({ drawn: 47000, repaid: 47550, payments: 1 });
+    expect(s.byKind[0]).toMatchObject({ kind: 'business-in', count: 1, paidIn: 5000000 });
+    expect(s.byKind.find((k) => k.kind === 'till')).toMatchObject({ count: 2, withdrawn: 84000 });
+    expect(s.topPayees.map((p) => [p.name, p.count, p.withdrawn])).toEqual([
+      ['SAMPLE AGENCIES SHOP 4', 1, 500000],
+      ['KENYA POWER PREPAID', 1, 250000],
+      ['JOHN EXAMPLE', 1, 150000],
+      ['CORNER SHOP LTD', 2, 84000],
+      ['MAMA MBOGA', 1, 25000],
+    ]);
+  });
+
+  it('limits the payee list and copes with no lines', () => {
+    expect(summarise([])).toMatchObject({ paidIn: 0, withdrawn: 0, fees: 0, byKind: [], topPayees: [] });
+    expect(summarise(parse(ledger(1000, month())).transactions, 2).topPayees).toHaveLength(2);
   });
 });
 

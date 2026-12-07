@@ -155,7 +155,12 @@ export function readLayout(items: TextItem[]): StatementLayout {
       inTable = true;
       continue;
     }
-    if (!inTable || !cols) continue;
+    if (!inTable || !cols) {
+      // Never drop a transaction quietly, e.g. one printed below a page footer.
+      if (line.some((i) => TIME_RE.test(i.str.trim())) && line.some((i) => RECEIPT_RE.test(i.str.trim())))
+        problems.push({ page, message: 'Transaction outside the table', text: text(line) });
+      continue;
+    }
     if (isFooter(line)) {
       inTable = false;
       continue;

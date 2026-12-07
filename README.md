@@ -111,7 +111,7 @@ src/
 
 ## Known limitations and next steps
 
-- No statement import in the app yet. The M-PESA PDF parser is built and tested (`src/lib/mpesa/`): it opens password-protected statements, follows the table across pages, puts same-second lines back in the order the balance was computed, checks every line's balance and the statement's own totals, and names each line's kind and counterparty. The import screen is next; a bank CSV importer with column mapping after that.
+- No statement import in the app yet. Settings → M-PESA statement opens a read-only preview: it reads a statement PDF (asking for its password if it has one) and shows the checks, totals, fees, Fuliza, where the money went and every line, without saving anything. `npm run sample:statement` makes a synthetic statement to try it with (password 1234). The M-PESA PDF parser behind it is built and tested (`src/lib/mpesa/`): it opens password-protected statements, follows the table across pages, puts same-second lines back in the order the balance was computed, checks every line's balance and the statement's own totals, and names each line's kind and counterparty. The import screen is next; a bank CSV importer with column mapping after that.
 - No cloud sync. Browser wallets remain device-local.
 - Recurring items are confirmed manually rather than posted automatically, by design, so nothing appears in your history that you did not see.
 - Backups are validated field by field and checked for duplicate IDs, broken references, invalid dates, unsafe amounts and rates before replacing data. Corrupt stored data opens recovery rather than resetting the wallet.

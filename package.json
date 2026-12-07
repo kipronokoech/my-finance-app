@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "apk:debug": "scripts/android.sh debug",
     "apk:release": "scripts/android.sh release && scripts/sign-apk.sh",
-    "check:statement": "node scripts/check-statement.mjs"
+    "check:statement": "node scripts/check-statement.mjs",
+    "sample:statement": "node scripts/make-sample-statement.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.0.0",

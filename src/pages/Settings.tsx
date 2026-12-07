@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { CornerDownRight, Download, FileSpreadsheet, Plus, Sparkles, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { CornerDownRight, Download, FileSpreadsheet, FileText, Plus, Sparkles, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { useConfirm, useToast } from '../components/feedback';
 import { ChipIcon, ColorPicker, Field, Modal, PageHeader, Segmented, Switch } from '../components/ui';
 import { emptyState, uid } from '../lib/defaults';
@@ -324,6 +324,11 @@ export default function Settings() {
                   e.target.value = '';
                 }}
               />
+            </Row>
+            <Row title="M-PESA statement" desc="Preview how a statement PDF reads. Nothing is saved yet.">
+              <a className="btn" href="#/mpesa">
+                <FileText size={16} /> Preview
+              </a>
             </Row>
             <Row title="Export transactions" desc="All transactions as a spreadsheet-friendly CSV.">
               <button type="button" className="btn" onClick={() => void exportCsv(state, state.transactions).catch((e) => toast(`Export failed: ${e instanceof Error ? e.message : e}`))} disabled={!state.transactions.length}>

@@ -15,6 +15,7 @@ import Insights from './pages/Insights';
 import Onboarding from './pages/Onboarding';
 import Recurring from './pages/Recurring';
 import Settings from './pages/Settings';
+import Statement from './pages/Statement';
 import Templates from './pages/Templates';
 import Transactions from './pages/Transactions';
 
@@ -29,6 +30,7 @@ const PAGES: Record<string, ComponentType> = {
   '/templates': Templates,
   '/currencies': Currencies,
   '/settings': Settings,
+  '/mpesa': Statement,
 };
 
 const TITLES: Record<string, string> = {
@@ -42,6 +44,7 @@ const TITLES: Record<string, string> = {
   '/templates': 'Templates',
   '/currencies': 'Currencies',
   '/settings': 'Settings',
+  '/mpesa': 'M-PESA statement',
 };
 
 /** Applies theme and privacy mode to <html>, so CSS can react to them. */

@@ -7,7 +7,8 @@ A private, local-first personal finance app: React 19 + Vite + TypeScript, state
 ## Where things stand (2026-12-07)
 
 - Milestones 1 (PWA) and 3's cheap step (backup reminders) are done; see docs/ROADMAP.md.
-- Milestone 2, M-PESA import, step 1 of 5 built on branch `mpesa-parser` (not merged to main yet): the statement parser in `src/lib/mpesa/`. Checked on a real 39-page statement (Jun to Dec 2026, 1,416 lines): every line parsed, the running balance follows on every line, the SUMMARY totals match to the cent, no line moves money against its kind. No UI uses it yet.
+- Milestone 2, M-PESA import, step 1 of 5 built on branch `mpesa-parser` (not merged to main yet): the statement parser in `src/lib/mpesa/`. Checked on a real 39-page statement (Jun to Dec 2026, 1,416 lines): every line parsed, the running balance follows on every line, the SUMMARY totals match to the cent, no line moves money against its kind.
+- Read-only preview page `#/mpesa` (`src/pages/Statement.tsx`, linked from Settings → Your data → M-PESA statement): pick a PDF, type the password if asked, see checks, totals, fees, Fuliza, totals by kind, top payees and every line with search and kind filter. Nothing is saved; the password is cleared after use. Checked in the dev and production builds (pdf.js and its worker load as separate chunks) with the synthetic sample and the real statement (1,416 lines, all checks green, ~0.3 s), at desktop and 375 px. Not checked: inside the Android APK.
 - Next for milestone 2 (agreed plan, build in this order):
   2. Import screen: pick a PDF, type its password (never stored), review lines (proposed type and category, include/exclude, duplicates shown as skipped), commit as one undoable batch into an "M-PESA" account. Fees stay their own expense lines. Fuliza as a loan account: draws and repayments are transfers; its cost is repayments minus draws.
   3. Categories: built-in rules by kind, user rules ("details contain X → category"), a manual choice remembered per payee (`payeeKey`).
@@ -25,6 +26,7 @@ npm run typecheck           # tsc over src/ (tests are not type-checked by this)
 npm run build               # tsc + vite build + service worker
 npm run test:e2e            # Playwright, desktop Chromium + phone WebKit
 npm run check:statement     # parser against a real statement in private/ (see below)
+npm run sample:statement    # synthetic password-protected statement -> private/sample-statement.pdf (password 1234)
 npm run apk:debug | apk:release
 ```
 
@@ -40,7 +42,9 @@ Pipeline, pure except the first step:
 - `reconcile.ts`: statements print same-second lines in no reliable order (a charge before its transfer, a Fuliza draw after the payment it covered; 172 groups on the real statement). `orderByBalance` reorders each same-second group so the balance chains; `reconcile` then checks the chain, time order, status and the SUMMARY TOTAL.
 - `classify.ts`: kind from Safaricom's wording (send, receive, paybill, till, pochi, withdrawal, deposit, airtime, business-in, M-Shwari, unit trust, Fuliza draw/repay, charge, reversal, other), `fuliza` flag, counterparty (name, number, account), `payeeKey`.
 - `dedupe.ts`: `lineKey` = receipt + time + amounts + balance. **Receipt alone is not unique**: a charge and a Fuliza draw share the receipt of their transaction.
+- `summary.ts`: `summarise` totals money in/out, fees, Fuliza borrowed/repaid, totals by kind and top payees.
 - `index.ts`: `parseStatement(data, password)` and `parseStatementText(items)`.
+- A transaction-like line outside a table (e.g. below a footer) is reported as a problem, never dropped quietly.
 
 Tests in `tests/mpesa/`: `fixtures.ts` lays out synthetic statements at the real statement's measured positions; `pdf.test.ts` (node environment) builds real encrypted PDFs with pdfkit. When Safaricom changes the layout, update the fixture builder from a new `--layout` dump first, then the parser.
 
@@ -49,6 +53,7 @@ Tests in `tests/mpesa/`: `fixtures.ts` lays out synthetic statements at the real
 - Real statements live only in `private/` (git-ignored, as is every `*.pdf`). Never copy them elsewhere or into tests.
 - The PDF password is typed by the user, used for the parse, and never stored, logged or put in a URL.
 - Statement data never leaves the device: no network calls, analytics or external services with it.
+- The service worker precaches every built file, so installs also download pdf.js (~1.7 MB) for offline use.
 - Diagnostics print counts, kinds and checks only. `mask.ts` (`maskText`) hides names, numbers and amounts in any statement text that must be shown; details can contain the account holder's own name ("… by NAME").
 - `npm run check:statement` asks for the password without echo and passes it to `scripts/statement.check.ts` only through the child process's environment. `-- --layout` adds a masked dump of pages 1, 2 and the last.
 - Fixtures use made-up names and numbers only.

@@ -23,7 +23,7 @@ State at the time of writing: web app on `main` at `3e1bf92` with multi-currency
 
 **Status (7 December 2026): M-PESA parser built** on branch `mpesa-parser` (`src/lib/mpesa/`, tests in `tests/mpesa/`). M-PESA import comes first and is a PDF import (Safaricom sends PDFs, often password-protected); PDF.js reads them on the device. On a real 39-page statement every line parsed, the balance followed on every line and the totals matched the statement's SUMMARY. Agreed order for the rest:
 
-1. ~~Parser~~ (done).
+1. ~~Parser~~ (done), with a read-only preview page (Settings → M-PESA statement) to try it on real statements.
 2. Import screen: pick the PDF, type the password (never stored), review, commit as one undoable batch into an "M-PESA" account. Fuliza is a loan account (draws and repayments are transfers).
 3. Categories: built-in rules by line kind, user rules, a choice remembered per payee.
 4. M-PESA insights: top payees, recurring payments, what Fuliza and fees cost.

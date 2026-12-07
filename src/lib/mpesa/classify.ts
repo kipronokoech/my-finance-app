@@ -25,6 +25,27 @@ export type MpesaKind =
   | 'reversal'
   | 'other';
 
+export const KIND_LABEL: Record<MpesaKind, string> = {
+  send: 'Sent to people',
+  receive: 'Received from people',
+  paybill: 'Paybill',
+  till: 'Till (Buy Goods)',
+  pochi: 'Pochi la Biashara',
+  withdrawal: 'Agent withdrawal',
+  deposit: 'Agent deposit',
+  airtime: 'Airtime and bundles',
+  'business-in': 'From banks and businesses',
+  'mshwari-deposit': 'To M-Shwari',
+  'mshwari-withdraw': 'From M-Shwari',
+  'investment-buy': 'Unit trust: in',
+  'investment-sell': 'Unit trust: out',
+  'fuliza-draw': 'Fuliza borrowed',
+  'fuliza-repay': 'Fuliza repaid',
+  charge: 'Fees',
+  reversal: 'Reversals',
+  other: 'Other',
+};
+
 export interface Counterparty {
   /** As printed, e.g. a person's or business's name. */
   name?: string;

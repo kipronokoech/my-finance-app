@@ -2345,3 +2345,110 @@ button.bar-row {
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
+
+/* ==========================================================================
+   M-PESA statement preview
+   ========================================================================== */
+
+.statement-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+}
+
+.statement-form .field:only-of-type {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .statement-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .statement-form .field:only-of-type {
+    grid-column: auto;
+  }
+}
+
+.statement-form input[type='file'] {
+  padding: 8px 12px;
+}
+
+.statement-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+
+.statement-check svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.statement-check.ok svg { color: var(--good); }
+.statement-check.bad svg { color: var(--critical); }
+
+.statement-problems {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.statement-pairs {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statement-pairs > :nth-child(even) {
+  text-align: right;
+  font-weight: 600;
+}
+
+.statement-table {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.statement-table > [role='row'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.statement-table > [role='row']:last-child {
+  border-bottom: 0;
+}
+
+.statement-table [role='cell']:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.statement-details {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statement-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 520px) {
+  .statement-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
