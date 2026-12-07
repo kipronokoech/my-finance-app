@@ -21,9 +21,19 @@ State at the time of writing: web app on `main` at `3e1bf92` with multi-currency
 
 ## 2. Statement import
 
+**Status (7 December 2026): M-PESA parser built** on branch `mpesa-parser` (`src/lib/mpesa/`, tests in `tests/mpesa/`). M-PESA import comes first and is a PDF import (Safaricom sends PDFs, often password-protected); PDF.js reads them on the device. On a real 39-page statement every line parsed, the balance followed on every line and the totals matched the statement's SUMMARY. Agreed order for the rest:
+
+1. ~~Parser~~ (done).
+2. Import screen: pick the PDF, type the password (never stored), review, commit as one undoable batch into an "M-PESA" account. Fuliza is a loan account (draws and repayments are transfers).
+3. Categories: built-in rules by line kind, user rules, a choice remembered per payee.
+4. M-PESA insights: top payees, recurring payments, what Fuliza and fees cost.
+5. Receipt column in CSV export.
+
+Then the bank CSV importer below.
+
 **Why:** typing every transaction is what makes people give up; this removes most of the daily effort.
 
-- **M-PESA statement:** CSV, and PDF where it contains text. Map each line to expense, income or transfer; treat transaction fees as their own expense line.
+- **M-PESA statement:** PDF (password-protected or not). Map each line to expense, income or transfer; treat transaction fees as their own expense line.
 - **Bank CSV:** a mapping step (date, description, amount or debit/credit columns, date format), remembered per account.
 - **Review screen before anything is saved:** every row shows the proposed category and account, with include/exclude.
 - **No double-counting:** skip rows matching an existing transaction (same account, date, amount and reference or similar note); show what was skipped.

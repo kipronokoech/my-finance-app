@@ -7,3 +7,7 @@ test-results/
 playwright-report/
 releases/
 android/local.properties
+
+# Real statements and other personal files: never commit
+private/
+*.pdf

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "apk:debug": "scripts/android.sh debug",
-    "apk:release": "scripts/android.sh release && scripts/sign-apk.sh"
+    "apk:release": "scripts/android.sh release && scripts/sign-apk.sh",
+    "check:statement": "node scripts/check-statement.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.0.0",
@@ -21,6 +22,7 @@
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/share": "^9.0.2",
     "lucide-react": "^1.72.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.10.1"
@@ -28,10 +30,12 @@
   "devDependencies": {
     "@capacitor/cli": "^9.0.0",
     "@playwright/test": "^1.65.1",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "jsdom": "^31.0.1",
+    "pdfkit": "^0.21.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"

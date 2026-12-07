@@ -67,6 +67,7 @@ Before each new release, raise `version` in `package.json` (for example 1.0.0 to
 ## Your data
 
 - Stored atomically in IndexedDB (`my-wallet`, store `wallet`). Legacy `my-wallet:v1` localStorage data is read on first use and preserved as a recovery copy. Nothing about your money leaves the device.
+- M-PESA statements (coming: the parser is built, the import screen is next) are read on the device. The PDF password is used only to open the file and is never saved. Statement text is never sent anywhere.
 - The only network request is the optional "Update rates online" / "Use today's rate" button, which sends just your base currency code to ExchangeRate-API's free endpoint.
 - Older saved data and backups are upgraded automatically when loaded (schema version 1 to 2).
 - Clearing site data in your browser deletes it. **Export a backup from Settings regularly**; the overview reminds you (every 2 weeks by default, adjustable or off in Settings).
@@ -90,6 +91,7 @@ src/
     dates.ts      local-date helpers (never parses YYYY-MM-DD as UTC)
     money.ts      formatting and parsing of amounts
     seed.ts       deterministic sample data
+    mpesa/        M-PESA statement PDF parser: text positions -> table -> typed, checked lines
   components/     shared UI: modal, forms, charts, transaction editor, layout
   pages/          one file per screen
   styles.css      design tokens (light and dark) and all styling
@@ -109,7 +111,7 @@ src/
 
 ## Known limitations and next steps
 
-- No bank or mobile-money statement import yet. A CSV importer with column mapping would be the most valuable next feature.
+- No statement import in the app yet. The M-PESA PDF parser is built and tested (`src/lib/mpesa/`): it opens password-protected statements, follows the table across pages, puts same-second lines back in the order the balance was computed, checks every line's balance and the statement's own totals, and names each line's kind and counterparty. The import screen is next; a bank CSV importer with column mapping after that.
 - No cloud sync. Browser wallets remain device-local.
 - Recurring items are confirmed manually rather than posted automatically, by design, so nothing appears in your history that you did not see.
 - Backups are validated field by field and checked for duplicate IDs, broken references, invalid dates, unsafe amounts and rates before replacing data. Corrupt stored data opens recovery rather than resetting the wallet.
@@ -124,4 +126,6 @@ npm run test:e2e                  # desktop Chromium and phone-size WebKit workf
 npm run build                    # strict type check and production build
 ```
 
-Tests use synthetic wallets and isolated browser contexts. See [verification results](docs/TEST_REPORT.md). GitHub Actions runs the build and both test suites on every push.
+To check the M-PESA parser against one of your own statements, put the PDF in `private/` (git-ignored) and run `npm run check:statement`. It asks for the password without showing it and prints only counts and checks, never names, numbers or amounts.
+
+Tests use synthetic wallets, synthetic statements and isolated browser contexts. See [verification results](docs/TEST_REPORT.md). GitHub Actions runs the build and both test suites on every push.
