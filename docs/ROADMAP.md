@@ -26,7 +26,7 @@ State at the time of writing: web app on `main` at `3e1bf92` with multi-currency
 1. ~~Parser~~ (done), with a read-only preview page (Settings → M-PESA statement) to try it on real statements.
 2. Import screen: pick the PDF, type the password (never stored), review, commit as one undoable batch into an "M-PESA" account. Fuliza is a loan account (draws and repayments are transfers).
 3. Categories: built-in rules by line kind, user rules, a choice remembered per payee.
-4. M-PESA insights: top payees, recurring payments, what Fuliza and fees cost.
+4. ~~M-PESA insights~~ (done on the preview page): month by month, fees by what they were for, Fuliza spells and cost, regular bills and habits, balance around payday, spending by weekday and time of day.
 5. Receipt column in CSV export.
 
 Then the bank CSV importer below.

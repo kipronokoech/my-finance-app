@@ -34,6 +34,13 @@ test('previews a password-protected M-PESA statement without saving it', async (
   await expect(checks).toContainText('Every line understood');
   await expect(page.getByLabel('Password')).toHaveCount(0);
 
+  const months = page.getByRole('region', { name: 'Month by month' });
+  await expect(months.locator('.statement-grid tbody tr')).toHaveCount(2); // Oct, Nov
+  await expect(page.getByRole('region', { name: 'Fees' })).toContainText('22 charges');
+  await expect(page.getByRole('region', { name: 'Fuliza' })).toContainText('1 (1 repaid)');
+  await expect(page.getByRole('region', { name: 'Balance and payday' })).toContainText('0 of 61');
+  await expect(page.getByRole('region', { name: 'Spending by weekday' }).getByRole('row')).toHaveCount(7);
+
   await page.getByLabel('Filter by kind').selectOption({ label: 'Fees' });
   await expect(page.getByRole('listitem')).toHaveCount(22);
   await page.getByLabel('Search lines').fill('withdrawal');

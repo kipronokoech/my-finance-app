@@ -1,15 +1,11 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, FileText, Lock, Search, ShieldCheck } from 'lucide-react';
-import { Empty, Field, Money, PageHeader } from '../components/ui';
+import { Empty, Field, PageHeader } from '../components/ui';
 import { formatDate } from '../lib/dates';
+import { Kes, StatementInsights } from './StatementInsights';
 import { KIND_LABEL, parseStatement, PdfReadError, summarise, type MpesaKind, type Statement as Parsed } from '../lib/mpesa';
 
 const PAGE_SIZE = 100;
-
-/** M-PESA statements are always in shillings, whatever the wallet's base currency. */
-function Kes({ value, tone = 'none' }: { value: number; tone?: 'none' | 'auto' }) {
-  return <Money value={value} currency="KES" tone={tone} />;
-}
 
 function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
   const Icon = ok ? CircleCheck : CircleAlert;
@@ -147,21 +143,6 @@ function Results({ statement, fileName }: { statement: Parsed; fileName: string 
       </section>
 
       <section className="card span-6">
-        <h2 className="card-title">Fuliza</h2>
-        <p className="card-subtitle">Repaid minus borrowed is roughly what Fuliza cost, if nothing was owed at the start or end of the statement.</p>
-        <div className="statement-pairs">
-          <span>Borrowed</span>
-          <Kes value={s.fuliza.drawn} />
-          <span>Repaid</span>
-          <Kes value={s.fuliza.repaid} />
-          <span>Difference</span>
-          <Kes value={s.fuliza.repaid - s.fuliza.drawn} />
-          <span>Payments made with Fuliza</span>
-          <span className="tnum">{s.fuliza.payments}</span>
-        </div>
-      </section>
-
-      <section className="card span-6">
         <h2 className="card-title">By kind</h2>
         <div className="statement-table" role="table" aria-label="Totals by kind">
           {s.byKind.map((k) => (
@@ -177,7 +158,9 @@ function Results({ statement, fileName }: { statement: Parsed; fileName: string 
         </div>
       </section>
 
-      <section className="card span-6">
+      <StatementInsights txs={statement.transactions} period={statement.period} paidWithFuliza={s.fuliza.payments} />
+
+      <section className="card span-12">
         <h2 className="card-title">Where the money went</h2>
         <p className="card-subtitle">People, paybills, tills and agents, by amount paid.</p>
         <div className="statement-table" role="table" aria-label="Top payees">

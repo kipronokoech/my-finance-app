@@ -31,12 +31,14 @@ function ChartTooltip({
   label,
   series,
   footer,
+  currency,
 }: {
   active?: boolean;
   payload?: readonly TooltipRow[];
   label?: ReactNode;
   series: Series[];
   footer?: (row: Record<string, number>) => ReactNode;
+  currency?: string;
 }) {
   const fmt = useMoney();
   if (!active || !payload?.length) return null;
@@ -48,7 +50,7 @@ function ChartTooltip({
         <div className="ln" key={s.key}>
           {series.length > 1 && <i style={{ '--sw': s.color } as CSSProperties} />}
           {s.label}
-          <span className="val">{fmt(row[s.key] ?? 0)}</span>
+          <span className="val">{fmt(row[s.key] ?? 0, { currency })}</span>
         </div>
       ))}
       {footer?.(row)}
@@ -70,7 +72,7 @@ export function Legend({ series }: { series: Series[] }) {
   );
 }
 
-function SrTable({ caption, rows, series }: { caption: string; rows: Record<string, string | number>[]; series: Series[] }) {
+function SrTable({ caption, rows, series, currency }: { caption: string; rows: Record<string, string | number>[]; series: Series[]; currency?: string }) {
   const fmt = useMoney();
   return (
     <table className="sr-only">
@@ -88,7 +90,7 @@ function SrTable({ caption, rows, series }: { caption: string; rows: Record<stri
           <tr key={i}>
             <td>{r.label}</td>
             {series.map((s) => (
-              <td key={s.key}>{fmt(Number(r[s.key]) || 0)}</td>
+              <td key={s.key}>{fmt(Number(r[s.key]) || 0, { currency })}</td>
             ))}
           </tr>
         ))}
@@ -104,12 +106,15 @@ export function ColumnChart({
   caption,
   height = 260,
   footer,
+  currency,
 }: {
   data: Record<string, string | number>[];
   series: Series[];
   caption: string;
   height?: number;
   footer?: (row: Record<string, number>) => ReactNode;
+  /** Currency of the amounts; defaults to the base currency. */
+  currency?: string;
 }) {
   return (
     <>
@@ -121,7 +126,7 @@ export function ColumnChart({
             <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={formatAxis} width={48} />
             <Tooltip
               cursor={{ fill: 'var(--surface-2)' }}
-              content={(p) => <ChartTooltip {...(p as object)} series={series} footer={footer} />}
+              content={(p) => <ChartTooltip {...(p as object)} series={series} footer={footer} currency={currency} />}
               isAnimationActive={false}
             />
             {series.map((s) => (
@@ -130,7 +135,7 @@ export function ColumnChart({
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <SrTable caption={caption} rows={data} series={series} />
+      <SrTable caption={caption} rows={data} series={series} currency={currency} />
     </>
   );
 }
@@ -141,12 +146,15 @@ export function TrendChart({
   series,
   caption,
   height = 260,
+  currency,
 }: {
   data: Record<string, string | number>[];
   series: Series;
   caption: string;
   /** Pixels, or '100%' to fill a flex parent. */
   height?: number | string;
+  /** Currency of the amounts; defaults to the base currency. */
+  currency?: string;
 }) {
   return (
     <>
@@ -165,7 +173,7 @@ export function TrendChart({
             />
             <Tooltip
               cursor={{ stroke: 'var(--axis)', strokeWidth: 1 }}
-              content={(p) => <ChartTooltip {...(p as object)} series={[series]} />}
+              content={(p) => <ChartTooltip {...(p as object)} series={[series]} currency={currency} />}
               isAnimationActive={false}
             />
             <Area
@@ -182,7 +190,7 @@ export function TrendChart({
           </AreaChart>
         </ResponsiveContainer>
       </div>
-      <SrTable caption={caption} rows={data} series={[series]} />
+      <SrTable caption={caption} rows={data} series={[series]} currency={currency} />
     </>
   );
 }

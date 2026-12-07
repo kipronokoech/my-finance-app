@@ -2452,3 +2452,67 @@ button.bar-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.statement-scroll {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+
+.statement-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.statement-grid th,
+.statement-grid td {
+  padding: 7px 0 7px 16px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.statement-grid th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.statement-grid th:first-child,
+.statement-grid td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.statement-grid tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.statement-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px 24px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+
+.statement-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* A soft bar behind a row, as wide as its share of the largest row. */
+.statement-table > .statement-bar {
+  background: linear-gradient(to right, color-mix(in srgb, var(--c-1) 14%, transparent) calc(var(--share) * 100%), transparent 0);
+  border-radius: 4px;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.statement-none {
+  margin: 10px 0 0;
+  font-size: 14px;
+}

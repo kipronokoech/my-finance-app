@@ -5,7 +5,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { mergeStatements, parseStatementText, payeeKey, type MpesaKind } from '../src/lib/mpesa';
+import {
+  cashFlowRhythm, feeSummary, fulizaSummary, mergeStatements, monthlyFlows, parseStatementText, payeeKey, recurringPayments, type MpesaKind,
+} from '../src/lib/mpesa';
 import { maskText } from '../src/lib/mpesa/mask';
 import { readPdfText, type TextItem } from '../src/lib/mpesa/pdf';
 
@@ -70,6 +72,19 @@ it('parses the real statement', async () => {
   }
   console.log(`Distinct payees: ${new Set(txs.map((t) => payeeKey(t.kind, t.counterparty)).filter(Boolean)).size}`);
   for (const [k, n] of tally(txs.filter((t) => t.kind === 'other').map((t) => template(t.details)))) console.log(`  other: ${n} x ${k}`);
+
+  // Insights: counts, days and ratios only.
+  const flows = monthlyFlows(txs, s.period);
+  console.log(`Insights. Months: ${flows.length} (${flows.filter((m) => m.partial).length} partial); months with net out: ${flows.filter((m) => m.net < 0).length}.`);
+  const fees = feeSummary(txs);
+  console.log(`  Fees: ${fees.count} lines, ${fees.byKind.filter((g) => g.kind !== 'other').reduce((n, g) => n + g.count, 0)} linked to their transaction by receipt; share of money out ${(fees.shareOfSpending * 100).toFixed(1)}%; by kind ${fees.byKind.map((g) => `${g.kind} ${g.count}/${g.of}`).join(', ')}`);
+  const fz = fulizaSummary(txs);
+  console.log(`  Fuliza: ${fz.draws} draws in ${fz.spells.length} spells (${fz.spells.filter((x) => x.end).length} repaid); ${fz.daysOwing} days owing; median ${fz.daysToRepay} days to repay; cost per 100 borrowed ${fz.costPer100?.toFixed(2)}; owed at start ${fz.owedAtStart > 0}, at end ${fz.owedAtEnd > 0}`);
+  const rec = recurringPayments(txs, s.period);
+  console.log(`  Recurring: ${rec.filter((r) => r.type === 'bill').length} bills (${tally(rec.filter((r) => r.type === 'bill').map((r) => r.kind)).map(([k, n]) => `${k} ${n}`).join(', ')}), ${rec.filter((r) => r.type === 'habit').length} habits (${tally(rec.filter((r) => r.type === 'habit').map((r) => r.kind)).map(([k, n]) => `${k} ${n}`).join(', ')})`);
+  const rh = cashFlowRhythm(txs);
+  console.log(`  Rhythm: ${rh.daily.length} days; ${rh.daysBelow} below KES 500; regular income found ${!!rh.income}${rh.income ? ` (usual day ${rh.income.usualDay}, ${rh.paydays.length} paydays, ${rh.cycles.length} full cycles)` : ''}; low ${rh.daysToLow} days after payday (median); Fuliza draws in the week before payday ${rh.fulizaBeforePayday.draws}/${rh.fulizaBeforePayday.of}`);
+  console.log(`  Payments by time of day: ${rh.byTime.map((b) => `${b.band} ${b.count}`).join(', ')}`);
 
   const merged = mergeStatements([txs, txs.slice(0, Math.floor(txs.length / 2))]);
   console.log(`Merging with an overlapping copy: ${merged.transactions.length} rows kept, ${merged.duplicates} duplicates dropped.`);
