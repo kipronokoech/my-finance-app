@@ -76,6 +76,7 @@ export function normaliseState(raw: unknown): AppState {
     requireValue(positiveMoney(t.amount) && validDate(t.date) && timestamp(t.createdAt), 'transaction amount or date');
     requireValue(t.rate === undefined || rate(t.rate), 'transaction rate');
     requireValue(t.recurringId === undefined || id(t.recurringId), 'transaction recurring identifier');
+    requireValue(t.importKey === undefined || id(t.importKey), 'transaction import key');
     if (t.type === 'transfer' && accounts.get(t.accountId)!.currency !== accounts.get(t.toAccountId!)!.currency) requireValue(positiveMoney(t.toAmount), 'exchange received amount');
     else requireValue(t.toAmount === undefined, 'unexpected received amount');
   }

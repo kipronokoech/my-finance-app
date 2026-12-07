@@ -58,3 +58,4 @@ export {
 export { summarise, type KindTotal, type PayeeTotal, type StatementSummary } from './summary';
 export type { StatementTx, SummaryLine } from './parse';
 export type { Reconciliation } from './reconcile';
+export { balanceBefore, buildTransactions, planImport, PLACE_LABEL, type BuildOptions, type ImportLine, type Place, type PlanOptions } from './toWallet';

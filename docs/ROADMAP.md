@@ -21,10 +21,10 @@ State at the time of writing: web app on `main` at `3e1bf92` with multi-currency
 
 ## 2. Statement import
 
-**Status (7 December 2026): M-PESA parser built** on branch `mpesa-parser` (`src/lib/mpesa/`, tests in `tests/mpesa/`). M-PESA import comes first and is a PDF import (Safaricom sends PDFs, often password-protected); PDF.js reads them on the device. On a real 39-page statement every line parsed, the balance followed on every line and the totals matched the statement's SUMMARY. Agreed order for the rest:
+**Status (7 December 2026): M-PESA parser, import and insights built** on branch `mpesa-parser` (`src/lib/mpesa/`, tests in `tests/mpesa/`). M-PESA import comes first and is a PDF import (Safaricom sends PDFs, often password-protected); PDF.js reads them on the device. On a real 39-page statement every line parsed, the balance followed on every line and the totals matched the statement's SUMMARY. Agreed order for the rest:
 
 1. ~~Parser~~ (done), with a read-only preview page (Settings → M-PESA statement) to try it on real statements.
-2. Import screen: pick the PDF, type the password (never stored), review, commit as one undoable batch into an "M-PESA" account. Fuliza is a loan account (draws and repayments are transfers).
+2. ~~Import screen~~ (done): pick the PDF, type the password (never stored), review, commit as one undoable batch into an "M-PESA" account. M-Shwari, unit trust and agent cash are transfers with their own accounts; Fuliza is a loan account and the part of a repayment above what was borrowed is a "Fuliza charges" expense. Categories per payee in review; importing again adds nothing.
 3. Categories: built-in rules by line kind, user rules, a choice remembered per payee.
 4. ~~M-PESA insights~~ (done on the preview page): month by month, fees by what they were for, Fuliza spells and cost, regular bills and habits, balance around payday, spending by weekday and time of day.
 5. Receipt column in CSV export.

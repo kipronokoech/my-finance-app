@@ -19,7 +19,7 @@ const PAYMENTS: MpesaKind[] = ['send', 'paybill', 'till', 'pochi', 'withdrawal',
 const stamp = (t: MpesaTx) => `${t.date} ${t.time}`;
 
 /** Oldest first. Input is newest first in balance order (as parsed); the stable sort keeps same-second order. */
-function chronological(txs: MpesaTx[]): MpesaTx[] {
+export function chronological(txs: MpesaTx[]): MpesaTx[] {
   return [...txs].reverse().sort((a, b) => (stamp(a) < stamp(b) ? -1 : stamp(a) > stamp(b) ? 1 : 0));
 }
 

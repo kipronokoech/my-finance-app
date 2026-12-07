@@ -2516,3 +2516,26 @@ button.bar-row {
   margin: 10px 0 0;
   font-size: 14px;
 }
+
+.statement-accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+
+.statement-payees > [role='row'] {
+  align-items: center;
+}
+
+.statement-payees .select {
+  width: min(240px, 42vw);
+}
+
+.statement-include {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  accent-color: var(--accent);
+}

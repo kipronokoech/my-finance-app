@@ -82,6 +82,12 @@ export interface Transaction {
   note: string;
   /** Set when the transaction was created from a recurring item. */
   recurringId?: string;
+  /**
+   * Set when the transaction came from an imported statement: the statement
+   * line's identity (M-PESA: `lineKey`), so importing it again adds nothing.
+   * A line split in two (a Fuliza repayment and its cost) adds `#cost` to the second.
+   */
+  importKey?: string;
   createdAt: number;
 }
 

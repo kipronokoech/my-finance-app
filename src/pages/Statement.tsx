@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, FileText, Lock, Search, ShieldCheck } from 'lucide-react';
-import { Empty, Field, PageHeader } from '../components/ui';
+import { Empty, Field, PageHeader, Segmented } from '../components/ui';
 import { formatDate } from '../lib/dates';
 import { Kes, StatementInsights } from './StatementInsights';
-import { KIND_LABEL, parseStatement, PdfReadError, summarise, type MpesaKind, type Statement as Parsed } from '../lib/mpesa';
+import { StatementImport } from './StatementImport';
+import { KIND_LABEL, lineKey, parseStatement, PdfReadError, summarise, type MpesaKind, type Statement as Parsed } from '../lib/mpesa';
 
 const PAGE_SIZE = 100;
 
@@ -17,7 +18,7 @@ function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
   );
 }
 
-function Lines({ statement }: { statement: Parsed }) {
+function Lines({ statement, excluded, onToggle }: { statement: Parsed; excluded?: ReadonlySet<string>; onToggle?: (key: string) => void }) {
   const [kind, setKind] = useState<MpesaKind | ''>('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -49,7 +50,16 @@ function Lines({ statement }: { statement: Parsed }) {
       </div>
       <div className="list" role="list">
         {shown.slice(0, limit).map((t) => (
-          <div key={`${t.receipt}|${t.time}|${t.paidIn}|${t.withdrawn}|${t.balance}`} className="list-item" role="listitem">
+          <div key={lineKey(t)} className="list-item" role="listitem">
+            {onToggle && (
+              <input
+                type="checkbox"
+                className="statement-include"
+                checked={!excluded?.has(lineKey(t))}
+                onChange={() => onToggle(lineKey(t))}
+                aria-label={`Import ${t.receipt} ${t.time.slice(0, 5)}`}
+              />
+            )}
             <div className="list-main">
               <span className="list-title statement-details">{t.details}</span>
               <span className="list-meta">
@@ -79,6 +89,13 @@ function Lines({ statement }: { statement: Parsed }) {
 
 function Results({ statement, fileName }: { statement: Parsed; fileName: string }) {
   const s = useMemo(() => summarise(statement.transactions), [statement]);
+  const [view, setView] = useState<'import' | 'insights'>('import');
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) => {
+    const next = new Set(excluded);
+    if (!next.delete(key)) next.add(key);
+    setExcluded(next);
+  };
   const r = statement.reconciliation;
   const n = statement.transactions.length;
   return (
@@ -106,6 +123,18 @@ function Results({ statement, fileName }: { statement: Parsed; fileName: string 
           <span className="mini-label">Lines</span>
           <span className="stat-value">{n}</span>
         </div>
+      </div>
+
+      <div className="span-12">
+        <Segmented
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'import', label: 'Import' },
+            { value: 'insights', label: 'Insights' },
+          ]}
+        />
       </div>
 
       <section className="card span-6" aria-label="Checks">
@@ -142,42 +171,51 @@ function Results({ statement, fileName }: { statement: Parsed; fileName: string 
         )}
       </section>
 
-      <section className="card span-6">
-        <h2 className="card-title">By kind</h2>
-        <div className="statement-table" role="table" aria-label="Totals by kind">
-          {s.byKind.map((k) => (
-            <div key={k.kind} role="row">
-              <span role="cell">
-                {KIND_LABEL[k.kind]} <span className="muted">· {k.count}</span>
-              </span>
-              <span role="cell">
-                <Kes value={k.paidIn - k.withdrawn} tone="auto" />
-              </span>
+      {view === 'import' ? (
+        <>
+          <StatementImport statement={statement} excluded={excluded} />
+          <Lines statement={statement} excluded={excluded} onToggle={toggle} />
+        </>
+      ) : (
+        <>
+          <section className="card span-6">
+            <h2 className="card-title">By kind</h2>
+            <div className="statement-table" role="table" aria-label="Totals by kind">
+              {s.byKind.map((k) => (
+                <div key={k.kind} role="row">
+                  <span role="cell">
+                    {KIND_LABEL[k.kind]} <span className="muted">· {k.count}</span>
+                  </span>
+                  <span role="cell">
+                    <Kes value={k.paidIn - k.withdrawn} tone="auto" />
+                  </span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </section>
 
-      <StatementInsights txs={statement.transactions} period={statement.period} paidWithFuliza={s.fuliza.payments} />
+          <StatementInsights txs={statement.transactions} period={statement.period} paidWithFuliza={s.fuliza.payments} />
 
-      <section className="card span-12">
-        <h2 className="card-title">Where the money went</h2>
-        <p className="card-subtitle">People, paybills, tills and agents, by amount paid.</p>
-        <div className="statement-table" role="table" aria-label="Top payees">
-          {s.topPayees.map((p) => (
-            <div key={p.key} role="row">
-              <span role="cell" className="statement-details">
-                {p.name || p.number} <span className="muted">· {p.count}</span>
-              </span>
-              <span role="cell">
-                <Kes value={-p.withdrawn} />
-              </span>
+          <section className="card span-12">
+            <h2 className="card-title">Where the money went</h2>
+            <p className="card-subtitle">People, paybills, tills and agents, by amount paid.</p>
+            <div className="statement-table" role="table" aria-label="Top payees">
+              {s.topPayees.map((p) => (
+                <div key={p.key} role="row">
+                  <span role="cell" className="statement-details">
+                    {p.name || p.number} <span className="muted">· {p.count}</span>
+                  </span>
+                  <span role="cell">
+                    <Kes value={-p.withdrawn} />
+                  </span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </section>
 
-      <Lines statement={statement} />
+          <Lines statement={statement} />
+        </>
+      )}
     </>
   );
 }
@@ -224,7 +262,7 @@ export default function Statement() {
     <>
       <PageHeader
         title="M-PESA statement"
-        subtitle="Preview only: see how a statement reads before importing is built. Nothing is saved, and the file and password never leave this device."
+        subtitle="Read a statement, check it, then import it into your wallet. The file and password never leave this device; nothing is saved until you import."
       />
       <div className="grid">
         <section className="card span-12">

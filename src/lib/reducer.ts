@@ -13,6 +13,10 @@ export type Action =
   | { type: 'category/delete'; id: string }
   | { type: 'tx/upsert'; tx: Transaction }
   | { type: 'tx/delete'; id: string }
+  /** Add an imported statement in one go, with any accounts it needs. */
+  | { type: 'import/add'; accounts: Account[]; transactions: Transaction[] }
+  /** Undo an import: remove its transactions, then the accounts it created if nothing else uses them. */
+  | { type: 'import/remove'; transactionIds: string[]; accountIds: string[] }
   | { type: 'budget/set'; budget: Budget }
   | { type: 'budget/delete'; categoryId: string }
   | { type: 'goal/upsert'; goal: Goal }
@@ -148,6 +152,21 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, transactions: upsert(state.transactions, action.tx) };
     case 'tx/delete':
       return { ...state, transactions: state.transactions.filter((t) => t.id !== action.id) };
+    case 'import/add': {
+      const ids = new Set([...state.accounts.map((a) => a.id), ...state.transactions.map((t) => t.id)]);
+      if ([...action.accounts, ...action.transactions].some((x) => ids.has(x.id))) throw new Error('This import was already added.');
+      return { ...state, accounts: [...state.accounts, ...action.accounts], transactions: [...state.transactions, ...action.transactions] };
+    }
+    case 'import/remove': {
+      const ids = new Set(action.transactionIds);
+      const transactions = state.transactions.filter((t) => !ids.has(t.id));
+      const used = (id: string) =>
+        transactions.some((t) => t.accountId === id || t.toAccountId === id) ||
+        state.recurring.some((r) => r.accountId === id) ||
+        state.templates.some((t) => t.accountId === id || t.toAccountId === id);
+      const drop = new Set(action.accountIds.filter((id) => !used(id)));
+      return { ...state, transactions, accounts: state.accounts.filter((a) => !drop.has(a.id)) };
+    }
 
     case 'budget/set': {
       const others = state.budgets.filter((b) => b.categoryId !== action.budget.categoryId);

@@ -40,17 +40,19 @@ function askHidden(prompt) {
     stdin.resume();
     stdin.setEncoding('utf8');
     const onData = (chunk) => {
+      // A paste arrives wrapped in escape codes (bracketed paste); drop them and other control sequences.
+      chunk = chunk.replace(/\x1b\[[0-9;]*[~A-Za-z]/g, '');
       for (const ch of chunk) {
         if (ch === '\r' || ch === '\n') {
           stdin.setRawMode(false);
           stdin.pause();
           stdin.off('data', onData);
-          stdout.write('\n');
+          stdout.write(`\n(read ${value.length} characters)\n`);
           return done(value);
         }
         if (ch === '\u0003') process.exit(130);
         if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
-        else value += ch;
+        else if (ch >= ' ') value += ch;
       }
     };
     stdin.on('data', onData);

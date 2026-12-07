@@ -6,8 +6,12 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  cashFlowRhythm, feeSummary, fulizaSummary, mergeStatements, monthlyFlows, parseStatementText, payeeKey, recurringPayments, type MpesaKind,
+  balanceBefore, buildTransactions, cashFlowRhythm, feeSummary, fulizaSummary, mergeStatements, monthlyFlows, parseStatementText, payeeKey, planImport, recurringPayments, type MpesaKind,
 } from '../src/lib/mpesa';
+import { accountBalances } from '../src/lib/calc';
+import { emptyState } from '../src/lib/defaults';
+import { reducer } from '../src/lib/reducer';
+import { normaliseState } from '../src/lib/validation';
 import { maskText } from '../src/lib/mpesa/mask';
 import { readPdfText, type TextItem } from '../src/lib/mpesa/pdf';
 
@@ -86,6 +90,20 @@ it('parses the real statement', async () => {
   console.log(`  Rhythm: ${rh.daily.length} days; ${rh.daysBelow} below KES 500; regular income found ${!!rh.income}${rh.income ? ` (usual day ${rh.income.usualDay}, ${rh.paydays.length} paydays, ${rh.cycles.length} full cycles)` : ''}; low ${rh.daysToLow} days after payday (median); Fuliza draws in the week before payday ${rh.fulizaBeforePayday.draws}/${rh.fulizaBeforePayday.of}`);
   console.log(`  Payments by time of day: ${rh.byTime.map((b) => `${b.band} ${b.count}`).join(', ')}`);
 
+  // Import dry run into an empty KES wallet: new accounts, built-in category guesses only.
+  const plan = planImport(txs, { existingKeys: new Set(), categories: new Set(emptyState().categories.map((c) => c.id)), fulizaOwed: fz.owedAtStart, incomeKey: rh.income?.key });
+  let id = 0;
+  const places = ['cash', 'mshwari', 'investment', 'fuliza'] as const;
+  const wallet = emptyState();
+  wallet.settings.baseCurrency = 'KES';
+  const accounts = [{ id: 'mpesa', balance: balanceBefore(txs) }, ...places.map((p) => ({ id: p, balance: p === 'fuliza' ? -fz.owedAtStart : 0 }))]
+    .map(({ id: aid, balance }) => ({ id: aid, name: aid, type: 'mobile' as const, currency: 'KES', openingBalance: balance, color: 0, archived: false, createdAt: 1 }));
+  const built = buildTransactions(plan, { accounts: { mpesa: 'mpesa', cash: 'cash', mshwari: 'mshwari', investment: 'investment', fuliza: 'fuliza' }, category: (l) => l.category, costCategory: 'fees', now: 1, newId: () => `t${++id}` });
+  const imported = normaliseState(reducer(wallet, { type: 'import/add', accounts, transactions: built }));
+  const balances = accountBalances(imported);
+  const again = planImport(txs, { existingKeys: new Set(built.map((t) => t.importKey!)), categories: new Set(), fulizaOwed: 0 });
+  console.log(`Import dry run: ${plan.length} lines -> ${built.length} transactions (${built.filter((t) => t.type === 'transfer').length} transfers, ${built.filter((t) => t.importKey!.endsWith('#cost')).length} Fuliza charge lines); ${plan.filter((l) => l.category).length} lines with a guessed category, ${new Set(plan.map((l) => l.group).filter(Boolean)).size} payee groups; M-PESA ends on the statement balance: ${balances.get('mpesa') === txs[0].balance}; Fuliza owed at end matches: ${-(balances.get('fuliza') ?? 0) === fz.owedAtEnd}; importing again adds ${again.filter((l) => !l.duplicate).length}.`);
+
   const merged = mergeStatements([txs, txs.slice(0, Math.floor(txs.length / 2))]);
   console.log(`Merging with an overlapping copy: ${merged.transactions.length} rows kept, ${merged.duplicates} duplicates dropped.`);
 
@@ -93,4 +111,6 @@ it('parses the real statement', async () => {
   expect(r.breaks).toEqual([]);
   expect(r.matchesSummary).toBe(true);
   expect(merged.transactions.length).toBe(txs.length);
+  expect(balances.get('mpesa')).toBe(txs[0].balance);
+  expect(again.every((l) => l.duplicate)).toBe(true);
 });

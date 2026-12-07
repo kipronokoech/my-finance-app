@@ -325,9 +325,9 @@ export default function Settings() {
                 }}
               />
             </Row>
-            <Row title="M-PESA statement" desc="Preview how a statement PDF reads. Nothing is saved yet.">
+            <Row title="M-PESA statement" desc="Import a statement PDF into an M-PESA account, and see what it says about your money.">
               <a className="btn" href="#/mpesa">
-                <FileText size={16} /> Preview
+                <FileText size={16} /> Open
               </a>
             </Row>
             <Row title="Export transactions" desc="All transactions as a spreadsheet-friendly CSV.">
